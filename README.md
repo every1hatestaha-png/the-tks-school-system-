@@ -77,3 +77,13 @@ Pending: configurable fee heads, financial reversals/refunds and payment-provide
 - Payment recording now uses an optional stable UUID request key from the UI to prevent duplicate submissions/retries. Replaying the same payload returns the original receipt; conflicting reuse is rejected.
 - Attendance changes and marks survive search rerenders; unsaved changes prompt before leaving; bounded preview SQL batches. Published exams use stored marks to maintain historical pupil membership rather than current class enrollment.
 - Append-only migration in `db/migrations/0001_academic_operations.sql`; verified it preserves existing challan rows. Tests exercise both the credentialed SQL server and D1-compatible SQLite preview adapter. Browser QA was performed on the disposable local preview, not on real pupil accounts.
+
+## Phase 4 — administration lifecycle and records
+
+- One shared SQL administrative API backs both the credentialed development server and D1 preview adapter. Admissions enforce capacity at write time, duplicate admission/roll constraints and no future admission date.
+- Student directory has enrollment status filters and a chronological lifecycle register. Transfer, promotion, withdrawal and reactivation require a reason and append an audit event in the same transaction. No pupil, submitted result, issued invoice or receipt is deleted.
+- Date-based rosters reconstruct past class and enrollment status. Published results remain visible to the linked family after transfer; former roster marks remain visible to the teacher authorized for the examination's class. Active class feeds stop after withdrawal. A movement is effective on the current Karachi school day; one movement/day is allowed and records already posted for that day or later block it. Future-scheduled transitions and bulk annual rollover are not implemented.
+- Personnel directory manages teaching/non-teaching profiles, optionally links an existing teacher account, and supports archive/restore. This is distinct from user provisioning and payroll; archive does not revoke login.
+- Enrollment reports provide current section occupancy, active/inactive counts, capacity, available seats, CSV export and a printable register.
+- Migration `0002_admin_lifecycle.sql` adds history and staff tables without rewriting existing data. The existing PostgreSQL draft is not a production migration; a reviewed port, authentication/provisioning, backup/recovery, load/security testing and school sign-off remain prerequisites.
+- The test suite includes both adapters, race-safe admissions, historical record retention, role enforcement, movement conflicts, staff archive/restore and migration preservation. Synthetic data only. The new phase does not expand accounting or finance.

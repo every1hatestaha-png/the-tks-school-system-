@@ -31,7 +31,7 @@ export async function academicApi({db,u,path,method,params,readBody,fail,uuid,no
  if(path==='/api/timetable'&&method==='GET'){
   requireAcademic();let sql="SELECT t.*,c.grade,c.section,v.name AS teacher_name FROM school_timetable t JOIN classes c ON c.school_id=t.school_id AND c.id=t.class_id JOIN users v ON v.school_id=t.school_id AND v.id=t.teacher_id WHERE t.school_id=? AND t.archived=0",args=[school];
   if(isTeacher){sql+=" AND t.teacher_id=? AND EXISTS(SELECT 1 FROM teacher_classes tc WHERE tc.school_id=t.school_id AND tc.user_id=? AND tc.class_id=t.class_id)";args.push(u.id,u.id)}
-  if(family){sql+=" AND EXISTS(SELECT 1 FROM students s WHERE s.school_id=t.school_id AND s.class_id=t.class_id AND s.id=?)";args.push(u.student_id)}
+  if(family){sql+=" AND EXISTS(SELECT 1 FROM students s WHERE s.school_id=t.school_id AND s.class_id=t.class_id AND s.status='active' AND s.id=?)";args.push(u.student_id)}
   if(params.get('class_id')){sql+=' AND t.class_id=?';args.push(params.get('class_id'))}
   return ok(await db.all(sql+' ORDER BY t.weekday,t.start_min,c.grade,c.section',args));
  }
@@ -51,7 +51,7 @@ export async function academicApi({db,u,path,method,params,readBody,fail,uuid,no
  if(path==='/api/homework'&&method==='GET'){
   requireAcademic();let sql="SELECT h.*,c.grade,c.section,v.name AS author_name FROM school_homework h JOIN classes c ON c.school_id=h.school_id AND c.id=h.class_id JOIN users v ON v.school_id=h.school_id AND v.id=h.author_id WHERE h.school_id=? AND h.archived=0",args=[school];
   if(isTeacher){sql+=' AND EXISTS(SELECT 1 FROM teacher_classes tc WHERE tc.school_id=h.school_id AND tc.user_id=? AND tc.class_id=h.class_id)';args.push(u.id)}
-  if(family){sql+=' AND EXISTS(SELECT 1 FROM students s WHERE s.school_id=h.school_id AND s.class_id=h.class_id AND s.id=?)';args.push(u.student_id)}
+  if(family){sql+=" AND EXISTS(SELECT 1 FROM students s WHERE s.school_id=h.school_id AND s.class_id=h.class_id AND s.status='active' AND s.id=?)";args.push(u.student_id)}
   if(params.get('class_id')){sql+=' AND h.class_id=?';args.push(params.get('class_id'))}
   return ok(await db.all(sql+' ORDER BY h.due_on DESC,h.created_at DESC,h.id',args));
  }

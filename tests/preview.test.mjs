@@ -86,6 +86,17 @@ test('private preview: role isolation, persistent updates, and linked records',a
  const beforeRoster=(await request('/api/exams/'+examNew.id,'admin')).students.length;
  await request('/api/students','admin','POST',{class_id:cls,admission_no:'LATE-DEMO',name:'Synthetic new student',guardian:'Synthetic guardian',roll:'29',concession:0,admitted:'2026-12-23'},201);
  assert.equal((await request('/api/exams/'+examNew.id,'admin')).students.length,beforeRoster);
+ // Hosted adapter must execute the same lifecycle/staff/report routes.
+ const qa=(await request('/api/students','admin')).find(x=>x.admission_no==='LATE-DEMO');
+ const dest=(await request('/api/classes','admin')).find(x=>x.id!==qa.class_id);
+ await request('/api/students/'+qa.id+'/lifecycle','teacher','GET',null,403);
+ await request('/api/students/'+qa.id+'/lifecycle','admin','POST',{kind:'transfer',class_id:dest.id,roll:'QA99',reason:'Synthetic staging transfer'});
+ const timeline=await request('/api/students/'+qa.id+'/lifecycle','admin');assert.equal(timeline.events[0].to_class_id,dest.id);
+ const staff=await request('/api/staff','admin','POST',{staff_no:'DEMO-STAFF',name:'Demo QA staff',designation:'Office assistant',department:'Administration',joined_on:'2026-12-23'},201);
+ await request('/api/staff/'+staff.id,'admin','PATCH',{active:false});assert.equal((await request('/api/staff','admin')).find(x=>x.id===staff.id).status,'inactive');
+ await request('/api/staff/'+staff.id,'admin','PATCH',{active:true});
+ assert.ok((await request('/api/admin/enrollment-report','admin')).some(x=>x.id===dest.id));
+ await request('/api/admin/enrollment-report','parent','GET',null,403);
  await request('/api/logout','admin','POST',{});await request('/api/me','admin','GET',null,401);await request('/api/login','admin','POST',{preview_role:'admin'});assert.equal((await request('/api/challans/'+ch.id+'/payments','admin')).challan.balance,0);
  }finally{sql.close();await rm(dir,{recursive:true,force:true})}
 });
