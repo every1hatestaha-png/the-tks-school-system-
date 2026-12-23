@@ -52,3 +52,9 @@ The first runnable foundation uses Node's built-in HTTP and SQLite so it can be 
 The public repository is for synthetic development data only. For actual school use, use a private repository and a school-authorized environment, and complete a security review and data protection assessment before any real records are collected.
 
 See [roadmap](docs/ROADMAP.md) and [security/deployment checklist](docs/PRODUCTION.md).
+
+## Private development preview
+
+The `preview/` adapter runs the shared frontend using a Cloudflare Worker and a D1-compatible SQL database, solely for private synthetic-data testing. It provides a role chooser instead of the real server's credentialed sign-in. **Do not expose this adapter to school users or load real records.** The production server remains separate.
+
+Build with `node preview/build.mjs dist/server/index.js`. Provision a private D1 database with `db/schema.sql` (omit the SQLite PRAGMA for D1 and apply statements as schema migrations). The initial seed is created at the first role login; subsequent changes persist. Run `npm test` to verify the production-development server and preview adapter locally (the preview test uses a SQLite D1-compatible shim, not the live hosting provider).
