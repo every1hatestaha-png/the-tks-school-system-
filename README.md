@@ -1,5 +1,54 @@
-# TKS School Management System
+# The Knowledge School ERP — independent development project
 
-Independent school ERP development project. Synthetic demonstration data only. Not an official school deployment.
+An original TKS-inspired school management portal developed for a prospective client campus, with a burgundy/navy visual system. This is **not the official TKS network portal**. The campus name, logo approval, grading policy and operational requirements still need confirmation.
 
-The initial source code and setup guide are being developed. Do not commit actual student records, credentials, or private school data.
+## Milestone 1: actual local full-stack foundation
+
+The included application is not the earlier browser-local prototype. It uses a Node.js 24 HTTP server and a persistent relational SQLite database, with server-validated request bodies and password authentication. It is a development build; **no official school records or production credentials are included or permitted in this public repository.**
+
+### Run the synthetic demo locally
+
+Use Node.js 24 or later. No third-party runtime packages are required.
+
+```sh
+# Unique password for fictional demo accounts only.
+# Set this environment variable before running the seed command.
+export TKS_DEMO_PASSWORD='replace-with-your-own-long-demo-password'
+npm run seed:demo
+npm start
+```
+
+Open http://127.0.0.1:3000. Sign in using the password chosen at seed time and one of these fictional account addresses:
+
+- `admin@demo.invalid`
+- `accountant@demo.invalid`
+- `teacher@demo.invalid`
+- `student@demo.invalid`
+- `parent@demo.invalid`
+
+The seed refuses to overwrite a nonempty database. For another clean demo, choose a separate `DB_PATH` before seeding and starting. The database and local environment files are ignored by Git. Never use the sample password shown in this documentation.
+
+```sh
+npm run check
+npm test
+```
+
+The tests exercise actual HTTP requests against a temporary database, role/tenant isolation, class admissions, billing idempotency, partial payment validation, attendance, publication, logout and CSRF origin checks.
+
+## Implemented in this milestone
+
+- Authenticated admin, accountant, teacher, student and parent sessions
+- School-scoped relational schema, multiple class sections, admissions and student directory
+- Class-wise attendance entry and parent view
+- Duplicate-safe monthly challans, concessions, partial payments, receipt ledger and three-copy printer layout
+- Assessment creation, subject marks, publish-complete and lock-published workflow, printable report cards
+- Server-side permission checks, scoped queries, transaction-backed writes and activity events
+- TKS-inspired responsive web UI and Docker development build
+
+## Architecture and stage boundaries
+
+The first runnable foundation uses Node's built-in HTTP and SQLite so it can be tested without external dependencies or a cloud account. SQL schema constraints are tenant-aware. **The intended AWS production database is PostgreSQL on RDS, not SQLite**. The file `db/postgresql-schema.draft.sql` is a starting migration only; it is untested on PostgreSQL and there is no PostgreSQL runtime adapter yet. AWS, Cognito, real account provisioning, object storage and production launch remain pending. Production startup is deliberately disabled.
+
+The public repository is for synthetic development data only. For actual school use, use a private repository and a school-authorized environment, and complete a security review and data protection assessment before any real records are collected.
+
+See [roadmap](docs/ROADMAP.md) and [security/deployment checklist](docs/PRODUCTION.md).

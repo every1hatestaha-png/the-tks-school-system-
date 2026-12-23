@@ -1,0 +1,93 @@
+import http from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { openDb, transact } from './db.mjs';
+import { checkPassword, hashPassword, hashToken, makeToken, tokenFromHeaders, cookie, sessionUser, sameOrigin } from './security.mjs';
+
+class Failure extends Error{constructor(status,message){super(message);this.status=status}}
+const fail=(status,msg)=>{throw new Failure(status,msg)};
+const now=()=>new Date().toISOString(), day=()=>now().slice(0,10), uuid=()=>randomUUID(), maxBody=512*1024;
+const txt=(x,label,max=120)=>{if(typeof x!=='string'||!x.trim()||x.length>max)fail(400,label+' is required (max '+max+' characters).');return x.trim()};
+const opt=(x,label,max=120)=>x==null||x===''?'':txt(x,label,max);
+const int=(x,label,min=0,max=100000000)=>{if(!Number.isInteger(x)||x<min||x>max)fail(400,label+' must be an integer between '+min+' and '+max+'.');return x};
+const isoDate=(x,label)=>{if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x)||Number.isNaN(Date.parse(x))||new Date(x).toISOString().slice(0,10)!==x)fail(400,label+' must be a valid date.');return x};
+const isoMonth=x=>{if(typeof x!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(x))fail(400,'Billing month must be YYYY-MM.');return x};
+const hasRole=(u,...roles)=>roles.includes(u.role);
+const requireRole=(u,...roles)=>{if(!hasRole(u,...roles))fail(403,'This action is unavailable for your role.')};
+const family=u=>hasRole(u,'student','parent');
+function scope(u,alias='s'){
+ if(hasRole(u,'teacher'))return {sql:' AND EXISTS (SELECT 1 FROM teacher_classes tc WHERE tc.school_id='+alias+'.school_id AND tc.class_id='+alias+'.class_id AND tc.user_id=?)',args:[u.id]};
+ if(family(u))return {sql:' AND '+alias+'.id=?',args:[u.student_id]};
+ return {sql:'',args:[]}
+}
+function classScope(u,c='c'){if(u.role==='teacher')return {sql:' AND EXISTS(SELECT 1 FROM teacher_classes t WHERE t.school_id='+c+'.school_id AND t.class_id='+c+'.id AND t.user_id=?)',args:[u.id]};if(family(u))return {sql:' AND EXISTS(SELECT 1 FROM students st WHERE st.school_id='+c+'.school_id AND st.class_id='+c+'.id AND st.id=?)',args:[u.student_id]};return {sql:'',args:[]}}
+function student(db,u,id){const q=scope(u);const s=db.prepare('SELECT s.* FROM students s WHERE s.school_id=? AND s.id=?'+q.sql).get(u.school_id,id,...q.args);if(!s)fail(404,'Student not found.');return s}
+function klass(db,u,id){const q=classScope(u);const c=db.prepare('SELECT c.* FROM classes c WHERE c.school_id=? AND c.id=?'+q.sql).get(u.school_id,id,...q.args);if(!c)fail(404,'Class section not found.');return c}
+function auditRow(db,u,event,id){db.prepare('INSERT INTO audit (id,school_id,actor_id,event,entity_id,created_at) VALUES(?,?,?,?,?,?)').run(uuid(),u.school_id,u.id,event,id,now())}
+function getChallans(db,u,month=null,cls=null,id=null){
+ requireRole(u,'admin','accountant','student','parent');const q=scope(u),a=[u.school_id,...q.args];let where=' WHERE ch.school_id=?'+q.sql;
+ if(month){where+=' AND ch.month=?';a.push(month)}if(cls){where+=' AND ch.class_id=?';a.push(cls)}if(id){where+=' AND ch.id=?';a.push(id)}
+ return db.prepare('SELECT ch.*,s.name AS student_name,s.admission_no,c.grade,c.section,(ch.gross-ch.concession) AS total,COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.school_id=ch.school_id AND p.challan_id=ch.id),0) AS paid FROM challans ch JOIN students s ON s.school_id=ch.school_id AND s.id=ch.student_id JOIN classes c ON c.school_id=ch.school_id AND c.id=ch.class_id'+where+' ORDER BY ch.month DESC,c.grade,c.section,s.name').all(...a).map(c=>({...c,balance:c.total-c.paid,status:c.paid===c.total?'Paid':c.paid>0?'Partial':c.due_date<day()?'Overdue':'Unpaid'}));
+}
+function getExams(db,u){requireRole(u,'admin','teacher','student','parent');const q=classScope(u);return db.prepare('SELECT e.*,c.grade,c.section FROM exams e JOIN classes c ON c.school_id=e.school_id AND c.id=e.class_id WHERE e.school_id=?'+q.sql+(family(u)?' AND e.published=1':'')+' ORDER BY e.date DESC').all(u.school_id,...q.args)}
+function getExam(db,u,id){const e=getExams(db,u).find(e=>e.id===id);if(!e)fail(404,'Exam not found.');return e}
+function getExamDetail(db,u,id){
+ const e=getExam(db,u,id),q=scope(u),subjects=db.prepare('SELECT id,name,total FROM exam_subjects WHERE school_id=? AND exam_id=? ORDER BY name').all(u.school_id,id);
+ const students=db.prepare('SELECT s.id,s.name,s.admission_no,s.roll FROM students s WHERE s.school_id=? AND s.class_id=? AND s.status=?'+q.sql+' ORDER BY s.roll').all(u.school_id,e.class_id,'active',...q.args);
+ let marks=db.prepare('SELECT m.student_id,m.subject_id,m.obtained FROM marks m JOIN exam_subjects es ON es.id=m.subject_id AND es.school_id=m.school_id WHERE m.school_id=? AND es.exam_id=?').all(u.school_id,id).filter(m=>students.some(s=>s.id===m.student_id));
+ return {exam:e,subjects,students,marks};
+}
+function json(res,status,data,extra={}){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra});res.end(JSON.stringify(data))}
+async function readBody(req){if(!req.headers['content-type']?.toLowerCase().startsWith('application/json'))fail(415,'JSON content required.');let size=0,buf=[];for await(const b of req){size+=b.length;if(size>maxBody)fail(413,'Request too large.');buf.push(b)}try{const value=JSON.parse(Buffer.concat(buf).toString('utf8'));if(!value||typeof value!=='object'||Array.isArray(value))throw Error();return value}catch{fail(400,'Invalid JSON object.')}} 
+const allowedStatic=new Map([['/',['index.html','text/html; charset=utf-8']],['/style.css',['style.css','text/css; charset=utf-8']],['/app.js',['app.js','text/javascript; charset=utf-8']]]);
+export function createServer({db=openDb(),secureCookie=process.env.SECURE_COOKIE==='true'}={}){
+ const attempts=new Map(),dummy=hashPassword('unused-missing-account-password');
+ const server=http.createServer(async(req,res)=>{
+  try{
+   const url=new URL(req.url,'http://localhost'),path=url.pathname,method=req.method;
+   res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+   if(method==='GET'&&allowedStatic.has(path)){const [f,type]=allowedStatic.get(path);res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});return res.end(readFileSync(new URL('../public/'+f,import.meta.url)))}
+   if(path==='/health'&&method==='GET')return json(res,200,{ok:true});
+   if(!path.startsWith('/api/'))fail(404,'Not found.');
+   if(method!=='GET'&&!sameOrigin(req))fail(403,'Cross-origin request rejected.');
+   if(path==='/api/login'&&method==='POST'){
+     const body=await readBody(req),email=txt(body.email,'Email',200).toLowerCase(),password=body.password,key=req.socket.remoteAddress||'unknown',t=Date.now();
+     if(attempts.size>1000)for(const [k,v] of attempts)if(v.until<t)attempts.delete(k);
+     if(typeof password!=='string'||password.length<1||password.length>128)fail(400,'Invalid password.');
+     const a=attempts.get(key)||{count:0,until:t+60000};if(a.until<=t){a.count=0;a.until=t+60000}if(a.count>=12)fail(429,'Too many attempts. Try again later.');a.count++;attempts.set(key,a);
+     const u=db.prepare('SELECT * FROM users WHERE email=? AND active=1').get(email);const valid=checkPassword(password,u?.password_hash||dummy);if(!u||!valid)fail(401,'Invalid email or password.');
+     attempts.delete(key);const raw=makeToken();db.prepare('DELETE FROM sessions WHERE expires_at<=?').run(t);db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(hashToken(raw),u.id,t+28800000);
+     return json(res,200,{name:u.name,role:u.role},{'Set-Cookie':cookie(raw,secureCookie)});
+   }
+   const u=sessionUser(db,req);if(!u)fail(401,'Sign in to continue.');
+   if(path==='/api/logout'&&method==='POST'){db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hashToken(tokenFromHeaders(req)));return json(res,200,{ok:true},{'Set-Cookie':cookie('',secureCookie,0)})}
+   if(path==='/api/me'&&method==='GET'){let school=db.prepare('SELECT id,name,campus,session,demo FROM schools WHERE id=?').get(u.school_id);return json(res,200,{user:u,school})}
+   if(path==='/api/classes'&&method==='GET'){const q=classScope(u);return json(res,200,db.prepare('SELECT c.*,(SELECT COUNT(*) FROM students s WHERE s.school_id=c.school_id AND s.class_id=c.id AND s.status=\'active\') AS students FROM classes c WHERE c.school_id=?'+q.sql+' ORDER BY c.grade,c.section').all(u.school_id,...q.args))}
+   if(path==='/api/classes'&&method==='POST'){requireRole(u,'admin');const b=await readBody(req),id=uuid();const data=[id,u.school_id,txt(b.grade,'Grade',40),txt(b.section,'Section',20),txt(b.room,'Room',50),int(b.capacity,'Capacity',1,500),int(b.monthly_fee,'Monthly fee')];transact(db,()=>{db.prepare('INSERT INTO classes VALUES(?,?,?,?,?,?,?)').run(...data);auditRow(db,u,'class.created',id)});return json(res,201,{id})}
+   if(path==='/api/students'&&method==='GET'){const q=scope(u),cls=url.searchParams.get('class_id'),a=[u.school_id,...q.args];let sql='SELECT s.id,s.class_id,s.admission_no,s.name,s.guardian,s.roll,s.status,s.admitted,s.concession,c.grade,c.section FROM students s JOIN classes c ON c.id=s.class_id AND c.school_id=s.school_id WHERE s.school_id=?'+q.sql;if(cls){sql+=' AND s.class_id=?';a.push(cls)}sql+=' ORDER BY c.grade,c.section,s.roll';let rows=db.prepare(sql).all(...a);if(u.role==='teacher')rows=rows.map(({concession,guardian,...x})=>x);return json(res,200,rows)}
+   if(path==='/api/students'&&method==='POST'){requireRole(u,'admin');const b=await readBody(req),c=klass(db,u,txt(b.class_id,'Class')),id=uuid(),roll=txt(b.roll,'Roll number',20),concession=int(b.concession??0,'Concession',0,c.monthly_fee);let admission=txt(b.admission_no,'Admission number',40);transact(db,()=>{const count=db.prepare('SELECT COUNT(*) AS n FROM students WHERE school_id=? AND class_id=? AND status=\'active\'').get(u.school_id,c.id).n;if(count>=c.capacity)fail(409,'Class is at capacity.');db.prepare('INSERT INTO students VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,u.school_id,c.id,admission,txt(b.name,'Student name'),txt(b.guardian,'Guardian'),roll,'active',concession,isoDate(b.admitted,'Admission date'));auditRow(db,u,'student.admitted',id)});return json(res,201,{id})}
+   if(path==='/api/attendance'&&method==='GET'){const d=isoDate(url.searchParams.get('date')||day(),'Attendance date'),cls=url.searchParams.get('class_id'),q=scope(u),a=[d,u.school_id,...q.args];let sql='SELECT s.id,s.name,s.admission_no,s.roll,s.class_id,c.grade,c.section,a.status,a.source FROM students s JOIN classes c ON c.id=s.class_id AND c.school_id=s.school_id LEFT JOIN attendance a ON a.school_id=s.school_id AND a.student_id=s.id AND a.day=? WHERE s.school_id=?'+q.sql;if(cls){sql+=' AND s.class_id=?';a.push(cls)}return json(res,200,db.prepare(sql+' ORDER BY c.grade,c.section,s.roll').all(...a))}
+   if(path==='/api/attendance'&&method==='POST'){requireRole(u,'admin','teacher');const b=await readBody(req),d=isoDate(b.date,'Attendance date');if(!Array.isArray(b.entries)||!b.entries.length||b.entries.length>500)fail(400,'Provide 1–500 attendance records.');transact(db,()=>{for(const x of b.entries){const st=student(db,u,txt(x.student_id,'Student'));if(!['Present','Absent','Late','Leave'].includes(x.status))fail(400,'Invalid attendance status.');db.prepare('INSERT INTO attendance VALUES(?,?,?,?,?,?,?) ON CONFLICT(school_id,student_id,day) DO UPDATE SET status=excluded.status,source=excluded.source,marked_by=excluded.marked_by,updated_at=excluded.updated_at').run(u.school_id,st.id,d,x.status,'Manual',u.id,now())}auditRow(db,u,'attendance.saved',d)});return json(res,200,{count:b.entries.length})}
+   if(path==='/api/challans'&&method==='GET'){const m=url.searchParams.get('month');return json(res,200,getChallans(db,u,m?isoMonth(m):null,url.searchParams.get('class_id')))}
+   if(path==='/api/challans/generate'&&method==='POST'){requireRole(u,'admin','accountant');const b=await readBody(req),m=isoMonth(b.month),due=isoDate(b.due_date,'Due date');if(!due.startsWith(m))fail(400,'Due date must be in the billing month.');const c=b.class_id?klass(db,u,txt(b.class_id,'Class')):null;let q='SELECT s.*,c.monthly_fee FROM students s JOIN classes c ON c.id=s.class_id AND c.school_id=s.school_id WHERE s.school_id=? AND s.status=\'active\'',args=[u.school_id];if(c){q+=' AND s.class_id=?';args.push(c.id)}const list=db.prepare(q).all(...args);let count=0;transact(db,()=>{const insert=db.prepare('INSERT INTO challans VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(school_id,student_id,month) DO NOTHING');for(const s of list){const r=insert.run(uuid(),u.school_id,s.id,s.class_id,'CH-'+m.replace('-','')+'-'+s.admission_no,m,due,s.monthly_fee,Math.min(s.concession,s.monthly_fee),now());count+=Number(r.changes)}auditRow(db,u,'challans.generated',m)});return json(res,201,{created:count,skipped:list.length-count})}
+   const paymentMatch=path.match(/^\/api\/challans\/([^/]+)\/payments$/);
+   if(paymentMatch&&method==='GET'){const id=paymentMatch[1],ch=getChallans(db,u,null,null,id)[0];if(!ch)fail(404,'Challan not found.');return json(res,200,{challan:ch,payments:db.prepare('SELECT id,receipt_no,amount,paid_on,method,reference FROM payments WHERE school_id=? AND challan_id=? ORDER BY created_at').all(u.school_id,id)})}
+   if(paymentMatch&&method==='POST'){requireRole(u,'admin','accountant');const b=await readBody(req),id=paymentMatch[1],amount=int(b.amount,'Payment',1),paidOn=isoDate(b.paid_on,'Payment date'),methodName=txt(b.method,'Payment method',30);if(!['Cash','Bank transfer','Cheque','Other'].includes(methodName))fail(400,'Invalid payment method.');let receipt='RC-'+uuid().slice(0,12).toUpperCase();transact(db,()=>{const c=getChallans(db,u,null,null,id)[0];if(!c)fail(404,'Challan not found.');if(amount>c.balance)fail(409,'Payment exceeds the remaining balance.');db.prepare('INSERT INTO payments VALUES(?,?,?,?,?,?,?,?,?,?)').run(uuid(),u.school_id,id,receipt,amount,paidOn,methodName,opt(b.reference,'Reference'),u.id,now());auditRow(db,u,'fee.payment_recorded',id)});return json(res,201,{receipt})}
+   if(path==='/api/exams'&&method==='GET')return json(res,200,getExams(db,u));
+   if(path==='/api/exams'&&method==='POST'){requireRole(u,'admin','teacher');const b=await readBody(req),c=klass(db,u,txt(b.class_id,'Class')),id=uuid();if(!Array.isArray(b.subjects)||b.subjects.length<1||b.subjects.length>20)fail(400,'Provide 1–20 subjects.');transact(db,()=>{db.prepare('INSERT INTO exams VALUES(?,?,?,?,?,?,0)').run(id,u.school_id,c.id,txt(b.name,'Exam name'),txt(b.term,'Term'),isoDate(b.date,'Exam date'));for(const s of b.subjects)db.prepare('INSERT INTO exam_subjects VALUES(?,?,?,?,?)').run(uuid(),u.school_id,id,txt(s.name,'Subject name',60),int(s.total,'Total marks',1,1000));auditRow(db,u,'exam.created',id)});return json(res,201,{id})}
+   const examMatch=path.match(/^\/api\/exams\/([^/]+)(?:\/(marks|publish))?$/);
+   if(examMatch&&method==='GET'&&!examMatch[2])return json(res,200,getExamDetail(db,u,examMatch[1]));
+   if(examMatch&&method==='POST'&&examMatch[2]==='marks'){requireRole(u,'admin','teacher');const e=getExam(db,u,examMatch[1]),b=await readBody(req);if(e.published)fail(409,'Published marks are locked.');if(!Array.isArray(b.entries)||!b.entries.length||b.entries.length>5000)fail(400,'Provide marks entries.');const detail=getExamDetail(db,u,e.id);transact(db,()=>{for(const x of b.entries){const sub=detail.subjects.find(q=>q.id===x.subject_id);if(!sub||!detail.students.some(s=>s.id===x.student_id))fail(400,'Invalid subject or student for this examination.');db.prepare('INSERT INTO marks VALUES(?,?,?,?) ON CONFLICT(school_id,subject_id,student_id) DO UPDATE SET obtained=excluded.obtained').run(u.school_id,sub.id,x.student_id,int(x.obtained,'Marks',0,sub.total))}auditRow(db,u,'exam.marks_saved',e.id)});return json(res,200,{count:b.entries.length})}
+   if(examMatch&&method==='POST'&&examMatch[2]==='publish'){requireRole(u,'admin','teacher');const detail=getExamDetail(db,u,examMatch[1]);if(detail.exam.published)fail(409,'Exam already published.');if(!detail.students.length||detail.marks.length!==detail.students.length*detail.subjects.length)fail(409,'Complete marks for all students before publishing.');transact(db,()=>{db.prepare('UPDATE exams SET published=1 WHERE school_id=? AND id=?').run(u.school_id,detail.exam.id);auditRow(db,u,'exam.published',detail.exam.id)});return json(res,200,{ok:true})}
+   if(path==='/api/dashboard'&&method==='GET'){const q=scope(u),students=db.prepare('SELECT COUNT(*) AS n FROM students s WHERE s.school_id=? AND s.status=\'active\''+q.sql).get(u.school_id,...q.args).n;const date=url.searchParams.get('date')||day(),att=db.prepare('SELECT a.status,COUNT(*) AS n FROM attendance a JOIN students s ON s.school_id=a.school_id AND s.id=a.student_id WHERE a.school_id=? AND a.day=?'+q.sql+' GROUP BY a.status').all(u.school_id,isoDate(date,'Date'),...q.args);const m=url.searchParams.get('month')||date.slice(0,7);let fees=null;if(u.role!=='teacher'){const c=getChallans(db,u,isoMonth(m));fees={billed:c.reduce((n,x)=>n+x.total,0),paid:c.reduce((n,x)=>n+x.paid,0),outstanding:c.reduce((n,x)=>n+x.balance,0),count:c.length}}return json(res,200,{students,attendance:att,fees,date,month:m})}
+   if(path==='/api/audit'&&method==='GET'){requireRole(u,'admin');return json(res,200,db.prepare('SELECT a.event,a.entity_id,a.created_at,u.name AS actor FROM audit a JOIN users u ON u.id=a.actor_id WHERE a.school_id=? ORDER BY a.created_at DESC LIMIT 100').all(u.school_id))}
+   fail(404,'API route not found.');
+  }catch(e){if(e instanceof Failure)return json(res,e.status,{error:e.message});if(e.code?.startsWith('SQLITE_CONSTRAINT')||/UNIQUE constraint failed/.test(e.message))return json(res,409,{error:'This record conflicts with an existing record.'});console.error('Request error:',e.message);return json(res,500,{error:'Server error. Please retry.'})}
+ });
+ return server;
+}
+if(process.argv[1]===fileURLToPath(import.meta.url)){
+ if(process.env.NODE_ENV==='production'){console.error('Production launch disabled until PostgreSQL migration, user provisioning, TLS and security review are complete.');process.exit(1)}
+ const server=createServer();server.listen(Number(process.env.PORT||3000),process.env.HOST||'127.0.0.1',()=>console.log('TKS development server running'));
+}

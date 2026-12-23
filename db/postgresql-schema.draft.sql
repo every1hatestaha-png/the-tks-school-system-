@@ -1,0 +1,75 @@
+CREATE TABLE IF NOT EXISTS schools (
+ id TEXT PRIMARY KEY, name TEXT NOT NULL, campus TEXT NOT NULL, session TEXT NOT NULL, demo INTEGER NOT NULL DEFAULT 1 CHECK(demo IN(0,1))
+);
+CREATE TABLE IF NOT EXISTS classes (
+ id TEXT PRIMARY KEY, school_id TEXT NOT NULL REFERENCES schools(id), grade TEXT NOT NULL, section TEXT NOT NULL, room TEXT NOT NULL,
+ capacity INTEGER NOT NULL CHECK(capacity>0), monthly_fee INTEGER NOT NULL CHECK(monthly_fee>=0),
+ UNIQUE(school_id,id), UNIQUE(school_id,grade,section)
+);
+CREATE TABLE IF NOT EXISTS students (
+ id TEXT PRIMARY KEY, school_id TEXT NOT NULL REFERENCES schools(id), class_id TEXT NOT NULL, admission_no TEXT NOT NULL,
+ name TEXT NOT NULL, guardian TEXT NOT NULL, roll TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN('active','inactive')),
+ concession INTEGER NOT NULL DEFAULT 0 CHECK(concession>=0), admitted TEXT NOT NULL,
+ UNIQUE(school_id,id), UNIQUE(school_id,admission_no), UNIQUE(school_id,class_id,roll),
+ FOREIGN KEY(school_id,class_id) REFERENCES classes(school_id,id)
+);
+CREATE TABLE IF NOT EXISTS users (
+ id TEXT PRIMARY KEY, school_id TEXT NOT NULL REFERENCES schools(id), email TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+ role TEXT NOT NULL CHECK(role IN('admin','accountant','teacher','student','parent')), password_hash TEXT NOT NULL,
+ student_id TEXT, active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)),
+ UNIQUE(school_id,id), FOREIGN KEY(school_id,student_id) REFERENCES students(school_id,id),
+ CHECK((role IN('student','parent') AND student_id IS NOT NULL) OR (role NOT IN('student','parent') AND student_id IS NULL))
+);
+CREATE TABLE IF NOT EXISTS teacher_classes (
+ school_id TEXT NOT NULL, user_id TEXT NOT NULL, class_id TEXT NOT NULL,
+ PRIMARY KEY(school_id,user_id,class_id),
+ FOREIGN KEY(school_id,user_id) REFERENCES users(school_id,id),
+ FOREIGN KEY(school_id,class_id) REFERENCES classes(school_id,id)
+);
+CREATE TABLE IF NOT EXISTS sessions (
+ token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+CREATE TABLE IF NOT EXISTS attendance (
+ school_id TEXT NOT NULL, student_id TEXT NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN('Present','Absent','Late','Leave')),
+ source TEXT NOT NULL CHECK(source IN('Manual','CSV')), marked_by TEXT NOT NULL, updated_at TEXT NOT NULL,
+ PRIMARY KEY(school_id,student_id,day),
+ FOREIGN KEY(school_id,student_id) REFERENCES students(school_id,id),
+ FOREIGN KEY(school_id,marked_by) REFERENCES users(school_id,id)
+);
+CREATE TABLE IF NOT EXISTS challans (
+ id TEXT PRIMARY KEY, school_id TEXT NOT NULL, student_id TEXT NOT NULL, class_id TEXT NOT NULL,
+ number TEXT NOT NULL, month TEXT NOT NULL, due_date TEXT NOT NULL, gross INTEGER NOT NULL CHECK(gross>=0),
+ concession INTEGER NOT NULL CHECK(concession>=0 AND concession<=gross),
+ created_at TEXT NOT NULL, UNIQUE(school_id,id), UNIQUE(school_id,number), UNIQUE(school_id,student_id,month),
+ FOREIGN KEY(school_id,student_id) REFERENCES students(school_id,id),
+ FOREIGN KEY(school_id,class_id) REFERENCES classes(school_id,id)
+);
+CREATE TABLE IF NOT EXISTS payments (
+ id TEXT PRIMARY KEY, school_id TEXT NOT NULL, challan_id TEXT NOT NULL, receipt_no TEXT NOT NULL,
+ amount INTEGER NOT NULL CHECK(amount>0), paid_on TEXT NOT NULL, method TEXT NOT NULL CHECK(method IN('Cash','Bank transfer','Cheque','Other')),
+ reference TEXT NOT NULL, collected_by TEXT NOT NULL, created_at TEXT NOT NULL,
+ UNIQUE(school_id,receipt_no), FOREIGN KEY(school_id,challan_id) REFERENCES challans(school_id,id),
+ FOREIGN KEY(school_id,collected_by) REFERENCES users(school_id,id)
+);
+CREATE INDEX IF NOT EXISTS payment_challan ON payments(school_id,challan_id);
+CREATE TABLE IF NOT EXISTS exams (
+ id TEXT PRIMARY KEY, school_id TEXT NOT NULL, class_id TEXT NOT NULL, name TEXT NOT NULL, term TEXT NOT NULL, date TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0 CHECK(published IN(0,1)),
+ UNIQUE(school_id,id), FOREIGN KEY(school_id,class_id) REFERENCES classes(school_id,id)
+);
+CREATE TABLE IF NOT EXISTS exam_subjects (
+ id TEXT PRIMARY KEY, school_id TEXT NOT NULL, exam_id TEXT NOT NULL, name TEXT NOT NULL, total INTEGER NOT NULL CHECK(total>0),
+ UNIQUE(school_id,id), UNIQUE(school_id,exam_id,name), FOREIGN KEY(school_id,exam_id) REFERENCES exams(school_id,id)
+);
+CREATE TABLE IF NOT EXISTS marks (
+ school_id TEXT NOT NULL, subject_id TEXT NOT NULL, student_id TEXT NOT NULL, obtained INTEGER NOT NULL CHECK(obtained>=0),
+ PRIMARY KEY(school_id,subject_id,student_id),
+ FOREIGN KEY(school_id,subject_id) REFERENCES exam_subjects(school_id,id),
+ FOREIGN KEY(school_id,student_id) REFERENCES students(school_id,id)
+);
+CREATE TABLE IF NOT EXISTS audit (
+ id TEXT PRIMARY KEY, school_id TEXT NOT NULL REFERENCES schools(id), actor_id TEXT NOT NULL, event TEXT NOT NULL, entity_id TEXT NOT NULL, created_at TEXT NOT NULL,
+ FOREIGN KEY(school_id,actor_id) REFERENCES users(school_id,id)
+);
+CREATE INDEX IF NOT EXISTS student_class ON students(school_id,class_id);
+CREATE INDEX IF NOT EXISTS challan_month ON challans(school_id,month);
