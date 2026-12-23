@@ -23,3 +23,6 @@ Authenticated server, local relational database, school scoping, core academic a
 - UAT on a synthetic test tenant; real data onboarding only under approved access and privacy process.
 - Monitoring, backups and tested restores; documented support and change control.
 - Integration and subscription contract scope, school-specific acceptance criteria.
+
+## Phase 2 delivery (implemented)
+Accounts workflows now include current outstanding balances by billing period, receipts by actual payment month, class-wise collection, CSV export and printable outstanding reports. Class tuition/capacity settings and student profile/concessions can be edited by administrators; historical invoice amounts are preserved. The hosted preview and the credentialed Node development server share the frontend and matching workflow tests. No real data, no payment gateway, no AWS deployment.

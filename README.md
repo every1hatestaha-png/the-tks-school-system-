@@ -58,3 +58,13 @@ See [roadmap](docs/ROADMAP.md) and [security/deployment checklist](docs/PRODUCTI
 The `preview/` adapter runs the shared frontend using a Cloudflare Worker and a D1-compatible SQL database, solely for private synthetic-data testing. It provides a role chooser instead of the real server's credentialed sign-in. **Do not expose this adapter to school users or load real records.** The production server remains separate.
 
 Build with `node preview/build.mjs dist/server/index.js`. Provision a private D1 database with `db/schema.sql` (omit the SQLite PRAGMA for D1 and apply statements as schema migrations). The initial seed is created at the first role login; subsequent changes persist. Run `npm test` to verify the production-development server and preview adapter locally (the preview test uses a SQLite D1-compatible shim, not the live hosting provider).
+
+## Phase 2 — Accounts office and student records
+- Three finance workspaces: monthly challans, current outstanding invoices through a selected billing period, and actual payments by payment date/month.
+- Filter by class, status, payment method and search; download the matching financial register as CSV (spreadsheet formula text is escaped). Print the displayed challans, individual receipts and outstanding register.
+- Administrator-only student profile and concession editing, plus class room, capacity and tuition settings. Existing invoice amounts remain unchanged; new settings apply to new invoices.
+- Whole-school generation uses one idempotent SQL INSERT SELECT in the staging adapter; duplicate student/month invoices are skipped.
+- Both backends implement role and school scoping; tests cover immutable historical billing, new tuition/concession values, out-of-period payments, reporting authorization and generation idempotency.
+- Local visual QA: `npm run preview:local` (disposable SQLite database, synthetic role picker, not suitable for live pupils).
+
+Pending: configurable fee heads, financial reversals/refunds and payment-provider integration; enrollment history/transfer/promotion, term-based academics, staff and timetable, production identity, Postgres and AWS.

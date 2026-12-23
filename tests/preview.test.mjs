@@ -34,6 +34,22 @@ test('private preview: role isolation, persistent updates, and linked records',a
  const detail=await request('/api/challans/'+ch.id+'/payments','admin');assert.equal(detail.challan.balance,0);
  assert.equal((await request('/api/challans?month=2026-12','parent')).length,1);
  await request('/api/challans/'+ch.id+'/payments','student','POST',{amount:1,paid_on:'2026-12-23',method:'Cash'},403);
+ const parentStudent=(await request('/api/students','parent'))[0],section=(await request('/api/classes','admin')).find(x=>x.id===parentStudent.class_id),before=(await request('/api/challans?month=2026-12','parent'))[0];
+ const edit={name:'Synthetic revised student',guardian:'Synthetic revised guardian',roll:parentStudent.roll,concession:400};
+ await request('/api/students/'+parentStudent.id,'accountant','PATCH',edit,403);
+ await request('/api/students/'+parentStudent.id,'admin','PATCH',edit);
+ await request('/api/classes/'+section.id,'admin','PATCH',{room:section.room,capacity:1,monthly_fee:9900},409);
+ await request('/api/classes/'+section.id,'admin','PATCH',{room:'Updated room',capacity:section.capacity,monthly_fee:9900});
+ const generated=await request('/api/challans/generate','accountant','POST',{month:'2027-01',due_date:'2027-01-10'},201);assert.equal(generated.created,51);
+ const repeated=await request('/api/challans/generate','accountant','POST',{month:'2027-01',due_date:'2027-01-10'},201);assert.equal(repeated.created,0);
+ const next=(await request('/api/challans?month=2027-01','parent'))[0];assert.equal(next.gross,9900);assert.equal(next.concession,400);
+ assert.equal((await request('/api/challans?month=2026-12','parent'))[0].total,before.total);
+ const ar=await request('/api/fees/arrears?through=2026-12','accountant');assert.ok(ar.length&&ar.every(c=>c.month<='2026-12'&&c.balance>0));
+ await request('/api/challans/'+next.id+'/payments','accountant','POST',{amount:50,paid_on:'2027-02-01',method:'Cash'},201);
+ const paid=await request('/api/fees/collections?month=2027-02','accountant');assert.ok(paid.some(r=>r.challan_id===next.id&&r.month==='2027-01'&&r.amount===50));
+ await request('/api/fees/collections?month=2027-02','parent','GET',null,403);
+ await request('/api/fees/arrears?through=2027-01','teacher','GET',null,403);
+ assert.ok((await request('/api/audit','admin')).some(a=>a.event==='student.profile_updated'));
  const exams=await request('/api/exams','parent');assert.equal(exams.length,1);const result=await request('/api/exams/'+exams[0].id,'parent');assert.equal(result.students.length,1);
  await request('/api/logout','admin','POST',{});await request('/api/me','admin','GET',null,401);await request('/api/login','admin','POST',{preview_role:'admin'});assert.equal((await request('/api/challans/'+ch.id+'/payments','admin')).challan.balance,0);
  }finally{sql.close();await rm(dir,{recursive:true,force:true})}
