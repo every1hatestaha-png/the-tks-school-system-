@@ -19,6 +19,15 @@ export function seedDemo(db,password){
  db.prepare('INSERT INTO attendance VALUES(?,?,?,?,?,?,?)').run(s,st.id,now,Number(st.id.slice(3))%12===0?'Absent':'Present','Manual','u-admin',now)}
  db.prepare('INSERT INTO exams VALUES(?,?,?,?,?,?,?)').run('ex-demo',s,'cl-9A','December assessment','Term 1','2026-12-18',1);
  for(const [i,name] of ['English','Mathematics','Science','Urdu'].entries()){const id='sub-'+i;db.prepare('INSERT INTO exam_subjects VALUES(?,?,?,?,?)').run(id,s,'ex-demo',name,100);for(const st of db.prepare('SELECT id FROM students WHERE class_id=?').all('cl-9A'))db.prepare('INSERT INTO marks VALUES(?,?,?,?)').run(s,id,st.id,72+i*5+(Number(st.id.slice(3))%7))}
+ for(const [id,email,name,cls] of [['u-teacher-math','math-teacher@demo.invalid','Demo mathematics teacher','cl-9A'],['u-teacher-science','science-teacher@demo.invalid','Demo science teacher','cl-2A']]){
+  db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,?,1)').run(id,s,email,name,'teacher',hashPassword(password),null);db.prepare('INSERT INTO teacher_classes VALUES(?,?,?)').run(s,id,cls);
+ }
+ for(const [id,cls,teacher,subject,weekday,start,end,room] of [['tt-1','cl-9A','u-teacher','English',1,480,525,'Room 9A'],['tt-2','cl-9A','u-teacher-math','Mathematics',1,525,570,'Room 9A'],['tt-3','cl-9A','u-teacher','Urdu',3,480,525,'Room 9A'],['tt-4','cl-2A','u-teacher-science','Science',1,480,525,'Room 2A']]){
+  db.prepare('INSERT INTO school_timetable VALUES(?,?,?,?,?,?,?,?,?,0,?)').run(id,s,cls,teacher,subject,weekday,start,end,room,now);
+ }
+ db.prepare('INSERT INTO school_homework VALUES(?,?,?,?,?,?,?,?,0,?,?)').run('hw-1',s,'cl-9A','u-teacher','English','Reading comprehension','Read the sample passage and write five key points.','2026-12-24',now,now);
+ db.prepare('INSERT INTO school_homework VALUES(?,?,?,?,?,?,?,?,0,?,?)').run('hw-2',s,'cl-9A','u-teacher-math','Mathematics','Practice fractions','Complete a sample exercise on fractions.','2026-12-26',now,now);
+ db.prepare('INSERT INTO demo_academic_seed VALUES(?)').run(s);
  return {classes:classes.length,students:n-1,accounts:roles.map(r=>r+'@demo.invalid')};
  });
 }

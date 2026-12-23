@@ -26,3 +26,6 @@ Authenticated server, local relational database, school scoping, core academic a
 
 ## Phase 2 delivery (implemented)
 Accounts workflows now include current outstanding balances by billing period, receipts by actual payment month, class-wise collection, CSV export and printable outstanding reports. Class tuition/capacity settings and student profile/concessions can be edited by administrators; historical invoice amounts are preserved. The hosted preview and the credentialed Node development server share the frontend and matching workflow tests. No real data, no payment gateway, no AWS deployment.
+
+## Phase 3 delivery (implemented)
+Role-specific dashboards and clear task shortcuts, teacher/class assignments, timetable collision checking and class homework diary. Audit fixes include idempotent payment requests, bounded attendance/marks SQL operations, preserved edits during search and published roster preservation. Remaining major work: proper identity provisioning and recovery, enrollment histories and transfers/promotions, fee heads/refunds, staff HR/payroll, notifications, document exports and hardware-specific event integration. Final launch requires PostgreSQL migration, real authorized school acceptance testing, privacy/security review and verified backup/restore.

@@ -68,3 +68,12 @@ Build with `node preview/build.mjs dist/server/index.js`. Provision a private D1
 - Local visual QA: `npm run preview:local` (disposable SQLite database, synthetic role picker, not suitable for live pupils).
 
 Pending: configurable fee heads, financial reversals/refunds and payment-provider integration; enrollment history/transfer/promotion, term-based academics, staff and timetable, production identity, Postgres and AWS.
+
+## Phase 3 — usability, academic operations and QA
+- Separate task-focused administration, accounts, teacher and student/parent dashboards; grouped navigation, current local date and contextual student details.
+- Teacher account directory with class assignment management; existing teacher identities only. Assignment governs class access. Account provisioning, HR and payroll remain separate future milestones.
+- Weekly/day timetable, class filtering, create/edit/archive periods, teacher choices constrained by assigned sections. Server-side atomic overlap rejection for teacher, class or room.
+- Homework diary with create/edit/archive, class-scoped visibility, and author/admin edit permissions. Existing staging users receive a one-time fictional academic seed.
+- Payment recording now uses an optional stable UUID request key from the UI to prevent duplicate submissions/retries. Replaying the same payload returns the original receipt; conflicting reuse is rejected.
+- Attendance changes and marks survive search rerenders; unsaved changes prompt before leaving; bounded preview SQL batches. Published exams use stored marks to maintain historical pupil membership rather than current class enrollment.
+- Append-only migration in `db/migrations/0001_academic_operations.sql`; verified it preserves existing challan rows. Tests exercise both the credentialed SQL server and D1-compatible SQLite preview adapter. Browser QA was performed on the disposable local preview, not on real pupil accounts.
