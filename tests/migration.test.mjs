@@ -19,6 +19,11 @@ test('academic migration preserves existing school and billing records',()=>{
   assert.deepEqual(db.prepare("SELECT * FROM challans WHERE id='invoice'").get(),old);
   assert.equal(db.prepare("SELECT count(*) AS n FROM student_lifecycle_events").get().n,0);
   assert.equal(db.prepare("SELECT count(*) AS n FROM staff_profiles").get().n,0);
+  const batchMigration=readFileSync(new URL('../db/migrations/0003_admin_batches.sql',import.meta.url),'utf8');
+  for(const sql of batchMigration.split('--> statement-breakpoint'))db.exec(sql);
+  assert.deepEqual(db.prepare("SELECT * FROM challans WHERE id='invoice'").get(),old);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM admin_batch_runs").get().n,0);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM account_onboarding").get().n,0);
   assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0);
  }finally{db.close()}
 });

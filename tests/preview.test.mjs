@@ -97,6 +97,20 @@ test('private preview: role isolation, persistent updates, and linked records',a
  await request('/api/staff/'+staff.id,'admin','PATCH',{active:true});
  assert.ok((await request('/api/admin/enrollment-report','admin')).some(x=>x.id===dest.id));
  await request('/api/admin/enrollment-report','parent','GET',null,403);
+ const importRows=[{admission_no:'BATCH-PV-01',name:'Demo batch child',guardian:'Demo guardian',grade:'Grade 1',section:'A',roll:'91',concession:'0',admitted:'2026-12-23'},{admission_no:'BATCH-PV-02',name:'Demo batch child 2',guardian:'Demo guardian',grade:'Grade 1',section:'A',roll:'92',concession:'0',admitted:'2026-12-23'}];
+ const upload={kind:'admissions',rows:importRows},review=await request('/api/admin/batches/validate','admin','POST',upload);
+ assert.ok(review.valid,JSON.stringify(review));const imported=await request('/api/admin/batches/commit','admin','POST',{...upload,token:review.token},201);
+ assert.equal((await request('/api/admin/batches/'+imported.id+'/items','admin')).items.length,2);
+ await request('/api/admin/batches/commit','admin','POST',{...upload,token:review.token},409);
+ const importedStudents=(await request('/api/students','admin')).filter(s=>s.admission_no.startsWith('BATCH-PV'));
+ const promotion={kind:'promotion',rows:importedStudents.map((s,i)=>({student_id:s.id,outcome:'promote',to_class_id:'pv-cl-3A',roll:'PV'+(i+1)}))},pReview=await request('/api/admin/batches/validate','admin','POST',promotion);
+ assert.ok(pReview.valid,JSON.stringify(pReview));const promoted=await request('/api/admin/batches/commit','admin','POST',{...promotion,token:pReview.token},201);
+ assert.equal((await request('/api/admin/batches/'+promoted.id+'/items','admin')).items.length,2);
+ const ac=await request('/api/admin/accounts','admin','POST',{name:'Demo batch teacher',email:'demo-batch@preview.invalid',role:'teacher'},201);
+ assert.ok(!('temporary_password' in ac));await request('/api/admin/accounts','admin','POST',{name:'Invalid Real Email Test',email:'test@example.com',role:'teacher'},400);
+ await request('/api/admin/accounts/'+ac.id,'admin','PATCH',{active:false});assert.equal((await request('/api/admin/accounts','admin')).accounts.find(x=>x.id===ac.id).active,0);
+ await request('/api/admin/accounts/pv-teacher','admin','PATCH',{active:false},403);
+ await request('/api/admin/accounts','teacher','GET',null,403);
  await request('/api/logout','admin','POST',{});await request('/api/me','admin','GET',null,401);await request('/api/login','admin','POST',{preview_role:'admin'});assert.equal((await request('/api/challans/'+ch.id+'/payments','admin')).challan.balance,0);
  }finally{sql.close();await rm(dir,{recursive:true,force:true})}
 });
