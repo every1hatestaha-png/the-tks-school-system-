@@ -1,6 +1,6 @@
-# TKS ERP Worker (release 0.33.0)
+# TKS ERP Worker (release 0.34.0)
 
-This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.33.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
+This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.34.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
 It was recovered on 29 December 2026 from the deployed Cloudflare Worker because Phases 6 to 30 had never been pushed. The recovered build was byte-for-byte identical to that deployment (hash under `previous` in `release.lock.json`).
 
@@ -49,3 +49,13 @@ After deploying, existing students still have no phone number. Use the "No phone
 - Concessions apply to tuition only. There are no automatic late fines, and students who have left are not billed.
 - Challans issued before this release have no fee lines and still print as one tuition amount.
 - D1 allows at most five parts in one `UNION`. Ordinary SQLite does not enforce this, so a test checks every view and trigger.
+
+## Release 0.34.0: reviewed results and locked attendance
+
+- A completed result is sent for review. Marks are locked while it waits, and families see it only after a different administrator approves. An administrator who entered marks in that exam cannot approve it.
+- A published mark can be corrected with a reason and a second person's approval. The `marks` table keeps the first published value. Read results from the `marks_current` view, never from `marks`.
+- Report cards show grades from the approved school policy. The scale is saved with the result at approval, so later policy changes do not alter old report cards. Results published before this release have no saved scale and show percentages only.
+- Attendance is open for today and the previous three days. Older dates change only through an approved request, enforced by database triggers.
+- Every student on the class list still needs a mark in every subject. There is no separate "absent from exam" entry yet.
+
+A school with one administrator can approve what teachers send, but cannot approve that administrator's own requests. Add a second administrator first.
