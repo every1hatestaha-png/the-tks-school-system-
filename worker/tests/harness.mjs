@@ -32,8 +32,8 @@ export async function start({students=12,only=null}={}){
  for(const s of [S,'S2'])ins('access_control_policy',s);
  db.exec('COMMIT');
 const origin='https://local.test',env={DB:d1(db),AUTH_PEPPER:pepper},jars={},secrets={};
- async function call(who,method,path,body,{ip='10.0.0.1',from=origin}={}){
-  const headers={'cf-connecting-ip':ip,origin:from},jar=who?(jars[who]??={}):{};
+ async function call(who,method,path,body,{ip='10.0.0.1',from=origin,child}={}){
+  const headers={'cf-connecting-ip':ip,origin:from,...(child?{'x-tks-student':child}:{})},jar=who?(jars[who]??={}):{};
   if(Object.keys(jar).length)headers.cookie=Object.entries(jar).map(([k,v])=>k+'='+v).join('; ');if(body!==undefined)headers['content-type']='application/json';
   const r=await mod.default.fetch(new Request(origin+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)}),env),raw=await r.text();
   for(const c of r.headers.getSetCookie()){const [k,v]=c.split(';')[0].split('=');if(v)jar[k]=v;else delete jar[k]}

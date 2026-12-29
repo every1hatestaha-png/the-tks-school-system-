@@ -1,6 +1,6 @@
-# TKS ERP Worker (release 0.31.0)
+# TKS ERP Worker (release 0.32.0)
 
-This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.31.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
+This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.32.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
 It was recovered on 29 December 2026 from the deployed Cloudflare Worker because Phases 6 to 30 had never been pushed. The recovered build was byte-for-byte identical to that deployment (hash under `previous` in `release.lock.json`).
 
@@ -24,6 +24,17 @@ npm run worker:test    # release, schema and control tests
 - The activity log stores old and new values for students, classes and account access.
 - `public/qr.js` is qrcode-generator 2.x by Kazuhiko Arase, MIT licence.
 
-Deploy order: back up, apply `0002_access_and_change_control.sql`, then deploy the Worker. The older Worker keeps running after the migration, but its direct fee and concession edits are refused.
+Deploy order: back up, apply the new migrations in number order, then deploy the Worker. The older Worker keeps running after the migration, but its direct fee and concession edits are refused.
 
 Not covered: two colluding people, or someone with direct Cloudflare access, can still bypass these controls. A school with one administrator and no accountant needs the operator to add the second administrator.
+
+## Release 0.32.0: students and parents
+
+- Students have date of birth, gender and address. Guardians are separate records with phone numbers, shared by brothers and sisters.
+- Phones are stored in international format. Families are matched by the same guardian name and phone, at admission and in bulk import.
+- One parent account can hold up to 10 children. The browser names the child on every request (`X-TKS-Student`) and the server checks the link each time.
+- Teachers see only emergency contacts for their own classes. Accountants see phones but not date of birth or address.
+- Medical notes and B-Form or CNIC numbers are deliberately not collected. Add them only after a privacy decision by the school.
+- Contact changes are kept in the permanent activity log, including old phone numbers.
+
+After deploying, existing students still have no phone number. Use the "No phone recorded" filter in the student directory to complete them.
