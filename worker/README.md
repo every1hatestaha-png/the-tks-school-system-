@@ -1,6 +1,6 @@
-# TKS ERP Worker (release 0.32.0)
+# TKS ERP Worker (release 0.33.0)
 
-This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.32.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
+This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.33.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
 It was recovered on 29 December 2026 from the deployed Cloudflare Worker because Phases 6 to 30 had never been pushed. The recovered build was byte-for-byte identical to that deployment (hash under `previous` in `release.lock.json`).
 
@@ -38,3 +38,14 @@ Not covered: two colluding people, or someone with direct Cloudflare access, can
 - Contact changes are kept in the permanent activity log, including old phone numbers.
 
 After deploying, existing students still have no phone number. Use the "No phone recorded" filter in the student directory to complete them.
+
+## Release 0.33.0: fee types and early challans
+
+- A challan can hold tuition plus any number of other fees (admission, exam, transport, annual, lab, fine). Each fee is stored as its own line and printed on the challan.
+- A fee is charged to the whole school, chosen classes or chosen students, once or every month. Adding or stopping a fee needs a second person.
+- A fee approved after a month's challans are out is added to each student's next challan, marked with the month it belongs to. Issued challans never change.
+- Challans can be made for this month and up to three months ahead. Finish class promotions before billing a new session.
+- Money received before a challan's month starts is held in student advances. It moves to fee receivables on the first day of that month. Before then it can be reversed in full but not part refunded.
+- Concessions apply to tuition only. There are no automatic late fines, and students who have left are not billed.
+- Challans issued before this release have no fee lines and still print as one tuition amount.
+- D1 allows at most five parts in one `UNION`. Ordinary SQLite does not enforce this, so a test checks every view and trigger.
