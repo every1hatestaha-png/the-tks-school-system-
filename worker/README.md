@@ -1,6 +1,6 @@
-# TKS ERP Worker (release 0.35.0)
+# TKS ERP Worker (release 0.36.0)
 
-This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.35.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
+This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.36.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
 It was recovered on 29 December 2026 from the deployed Cloudflare Worker because Phases 6 to 30 had never been pushed. The recovered build was byte-for-byte identical to that deployment (hash under `previous` in `release.lock.json`).
 
@@ -86,3 +86,14 @@ No database change. `public/design.css` loads last and holds the look for light 
 - Menu counts load after someone uses the portal, at most once a minute, and never on a timer. A timer would stop idle sessions from signing out.
 
 The design follows the principles in the `apple-design` skill (MIT). No Apple artwork, fonts or text is included.
+
+## Release 0.36.0: large schools
+
+Tested with 5,000 students, 60,000 challans, 750,000 attendance records and 5,000 parent accounts.
+
+- The session rollover takes one decision per class plus up to 500 named exceptions, for up to 15,000 active students. Roll numbers stay when free and are renumbered when taken. `admin_batch_seals` makes the database check the complete plan before anyone moves.
+- Run the rollover before the school day starts. It refuses to run when attendance or marks are already dated today.
+- One notice can reach 25,000 accounts.
+- Closing a month stores its balances in `finance_period_snapshots`. Later finance reports start from there. The nightly check recalculates them from the ledger and reports any difference. Schools that never close a month still get correct reports, but they slow down as history grows.
+- Accounts, the activity log and exams open in pages or by class. A school above 300 students starts attendance from a list of classes. Lists without pages stop at 1,000 records.
+- D1 accepts at most 100 bound values in one statement. Pass longer lists as one JSON value and read them with `json_each`.
