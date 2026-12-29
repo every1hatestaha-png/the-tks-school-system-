@@ -118,7 +118,7 @@ export async function communicationsApi({db,u,path,method,params,readBody,fail,u
   if(choice==='published'){
    if(!await db.one('SELECT 1 FROM comm_message_valid WHERE school_id=? AND id=?',[school,m.id]))fail(409,'The source record or staff authorization changed. Reject this request and prepare a current one.');
    const n=await db.one('SELECT COUNT(*) n FROM comm_eligible_recipients WHERE school_id=? AND message_id=?',[school,m.id]);
-   if(n.n<1||n.n>2000)fail(409,'Publication requires 1–2,000 eligible active accounts. Select a smaller audience or provision eligible accounts.');
+   if(n.n<1||n.n>25000)fail(409,'Publication requires 1–25,000 eligible active accounts. Select a smaller audience or provision eligible accounts.');
   }
   await db.batch([op('INSERT INTO comm_decisions VALUES(?,?,?,?,?,?)',school,m.id,choice,reason,u.id,now()),audit('comms.'+choice,m.id)]);return ok({id:m.id,status:choice},201);
  }

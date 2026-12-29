@@ -53,7 +53,7 @@ export async function academicApi({db,u,path,method,params,readBody,fail,uuid,no
   if(isTeacher){sql+=' AND EXISTS(SELECT 1 FROM teacher_classes tc WHERE tc.school_id=h.school_id AND tc.user_id=? AND tc.class_id=h.class_id)';args.push(u.id)}
   if(family){sql+=" AND EXISTS(SELECT 1 FROM students s WHERE s.school_id=h.school_id AND s.class_id=h.class_id AND s.status='active' AND s.id=?)";args.push(u.student_id)}
   if(params.get('class_id')){sql+=' AND h.class_id=?';args.push(params.get('class_id'))}
-  return ok(await db.all(sql+' ORDER BY h.due_on DESC,h.created_at DESC,h.id',args));
+  return ok(await db.all(sql+' ORDER BY h.due_on DESC,h.created_at DESC,h.id LIMIT 200',args));
  }
  const hw=path.match(/^\/api\/homework\/([^/]+)$/);
  if((path==='/api/homework'&&method==='POST')||(hw&&method==='PATCH')){

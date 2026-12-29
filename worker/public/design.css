@@ -124,6 +124,8 @@ body:has(.savebar:not([hidden])) #toast{bottom:100px}#toast.show{opacity:1;visib
 /* Sign in */
 .login-screen,.login-left{background:var(--page)}.login-form{background:var(--cell);border:0;box-shadow:var(--float);border-radius:26px}.login-form .primary{background:var(--solid);min-height:46px}.login-form .field input{min-height:46px;font-size:1rem}.login-brand strong,.login-form h1{color:var(--ink)}.login-brand small{color:var(--muted)}
 
+.cardbody>h3{margin:26px 0 2px;font-size:1rem}.cardbody>.form-note{margin:6px 0 14px}.cardbody>h3~.secondary{margin:12px 0 4px}
+
 /* Paper stays paper */
 .docs-preview{background:#dfe4ec;border-radius:14px}.document{color-scheme:light;background:#fff;color:#182a43}.document *{border-color:#cfd8e4}.document .table td,.document .doc-grid,.document b,.document h2,.document h3,.document .doc-total{color:#182a43}.document .table th{color:#3c4f69;background:#f4f8fd}.document .table tbody tr:hover{background:none}.document small,.document .doc-note{color:#52647d}
 

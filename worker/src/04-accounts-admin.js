@@ -1,5 +1,5 @@
 // Account lifecycle. Hosted demonstration accounts never receive usable credentials.
-export async function accountsAdminApi({db,u,path,method,readBody,fail,uuid,now,credentials=null,preview=false,synthetic=false,idleMs=0}){
+export async function accountsAdminApi({db,u,path,method,readBody,params,fail,uuid,now,credentials=null,preview=false,synthetic=false,idleMs=0}){
  if(!path.startsWith('/api/admin/accounts'))return null;
  if(u.role!=='admin')fail(403,'Only administration can manage access.');
  const s=u.school_id,op=(sql,...args)=>({sql,args}),ok=(data,status=200)=>({status,data});
@@ -9,8 +9,11 @@ export async function accountsAdminApi({db,u,path,method,readBody,fail,uuid,now,
  const request=(kind,target,b,extra={})=>controlRequestOp({id:uuid(),school:s,kind,target,reason:controlReason(b.reason,fail),actor:u.id,at:now(),...extra});
  const get=async id=>{const a=await db.one('SELECT id,role,email,active FROM users WHERE school_id=? AND id=?',[s,id]);if(!a)fail(404,'Account not found.');if(protectedAccount(a.id))fail(403,'This preview role is protected.');if(a.id===u.id)fail(403,'Another administrator must change your account.');return a};
  if(path==='/api/admin/accounts'&&method==='GET'){
-  const rows=await db.all("SELECT u.id,u.name,u.role,u.email,u.active,u.student_id,st.admission_no,st.name AS student_name,(SELECT COUNT(*) FROM user_students l WHERE l.school_id=u.school_id AND l.user_id=u.id) AS children,COALESCE(o.requires_change,0) AS requires_change,(SELECT COUNT(*) FROM sessions se WHERE se.user_id=u.id AND se.expires_at>?"+(idleMs?" AND EXISTS(SELECT 1 FROM session_activity a WHERE a.token_hash=se.token_hash AND a.last_seen_at>?)":"")+") AS active_sessions FROM users u LEFT JOIN students st ON st.school_id=u.school_id AND st.id=u.student_id LEFT JOIN account_onboarding o ON o.school_id=u.school_id AND o.user_id=u.id WHERE u.school_id=? ORDER BY u.role,u.name",[Date.now(),...(idleMs?[Date.now()-idleMs]:[]),s]);
-  return ok({preview,accounts:rows.map(x=>({...x,protected:x.id===u.id||protectedAccount(x.id)}))});
+  const q=(params.get('q')||'').trim(),role=params.get('role')||'',raw=params.get('offset')||'0',offset=Number(raw);if(q.length>100||!['','admin','accountant','teacher','parent','student'].includes(role)||!/^\d{1,7}$/.test(raw))fail(400,'Invalid account filter.');
+  const match=" WHERE u.school_id=?"+(role?' AND u.role=?':'')+(q?" AND (instr(lower(u.name),lower(?))>0 OR instr(lower(u.email),lower(?))>0 OR instr(lower(COALESCE(st.name,'')),lower(?))>0 OR instr(lower(COALESCE(st.admission_no,'')),lower(?))>0)":''),args=[s,...(role?[role]:[]),...(q?[q,q,q,q]:[])];
+  const count=await db.one('SELECT COUNT(*) total,COALESCE(SUM(u.active),0) active FROM users u LEFT JOIN students st ON st.school_id=u.school_id AND st.id=u.student_id'+match,args);
+  const rows=await db.all("SELECT u.id,u.name,u.role,u.email,u.active,u.student_id,st.admission_no,st.name AS student_name,(SELECT COUNT(*) FROM user_students l WHERE l.school_id=u.school_id AND l.user_id=u.id) AS children,COALESCE(o.requires_change,0) AS requires_change,(SELECT COUNT(*) FROM sessions se WHERE se.user_id=u.id AND se.expires_at>?"+(idleMs?" AND EXISTS(SELECT 1 FROM session_activity a WHERE a.token_hash=se.token_hash AND a.last_seen_at>?)":"")+") AS active_sessions FROM users u LEFT JOIN students st ON st.school_id=u.school_id AND st.id=u.student_id LEFT JOIN account_onboarding o ON o.school_id=u.school_id AND o.user_id=u.id"+match+" ORDER BY u.role,u.name,u.id LIMIT 100 OFFSET ?",[Date.now(),...(idleMs?[Date.now()-idleMs]:[]),...args,offset]);
+  return ok({preview,total:count.total,active:count.active,offset,page_size:100,accounts:rows.map(x=>({...x,protected:x.id===u.id||protectedAccount(x.id)}))});
  }
  if(path==='/api/admin/accounts'&&method==='POST'){
   const b=await readBody(),role=b.role,email=typeof b.email==='string'?b.email.trim().toLowerCase():null,name=typeof b.name==='string'?b.name.trim():null;

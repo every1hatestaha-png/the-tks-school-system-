@@ -2,6 +2,8 @@
 export const schoolDay=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Karachi'});
 // Reconstruct the class and status at the beginning of a historical school day.
 // Old installations require no backfill: the first movement retains the prior class/status.
+// Lists without pages stop here; larger schools use the paged or per-class routes.
+const LIST_LIMIT=1000;
 export const rosterCTE="WITH roster AS (SELECT s.id,s.school_id,s.name,s.admission_no,s.admitted,CASE WHEN ev.id IS NULL THEN s.class_id ELSE ev.from_class_id END AS class_id,CASE WHEN ev.id IS NULL THEN s.roll ELSE ev.from_roll END AS roll,CASE WHEN ev.id IS NULL THEN s.status ELSE ev.from_status END AS status FROM students s LEFT JOIN student_lifecycle_events ev ON ev.id=(SELECT e.id FROM student_lifecycle_events e WHERE e.school_id=s.school_id AND e.student_id=s.id AND e.effective_on>? ORDER BY e.effective_on LIMIT 1) WHERE s.school_id=? AND s.admitted<=?) ";
 export function rosterScope(u,alias='s'){
  if(u.role==='teacher')return {sql:' AND EXISTS(SELECT 1 FROM teacher_classes tc WHERE tc.school_id='+alias+'.school_id AND tc.class_id='+alias+'.class_id AND tc.user_id=?)',args:[u.id]};
@@ -73,7 +75,10 @@ export async function adminApi({db,u,path,method,params,readBody,fail,uuid,now,s
  }
  if(path==='/api/attendance'&&method==='GET'){
   if(!['admin','teacher','student','parent'].includes(u.role))fail(403,'Attendance is not available for this role.');
-  const d=validDay(params.get('date')||day,'Attendance date'),cls=params.get('class_id'),q=rosterScope(u);
+  const d=validDay(params.get('date')||day,'Attendance date'),cls=params.get('class_id'),q=rosterScope(u),staffRole=['admin','teacher'].includes(u.role);
+  // One line per class, so a large school can see which registers are still open.
+  if(params.get('summary')==='1'){if(!staffRole)fail(403,'Class totals are for teachers and administrators.');return ok(await db.all(rosterCTE+"SELECT c.id AS class_id,c.grade,c.section,COUNT(*) AS students,COUNT(a.status) AS marked,COALESCE(SUM(a.status IN('Present','Late')),0) AS came,COALESCE(SUM(a.status='Absent'),0) AS absent FROM roster s JOIN classes c ON c.school_id=s.school_id AND c.id=s.class_id LEFT JOIN attendance a ON a.school_id=s.school_id AND a.student_id=s.id AND a.day=? WHERE s.status='active'"+q.sql+' GROUP BY c.id',[d,school,d,d,...q.args]))}
+  if(staffRole&&!cls&&(await db.one(rosterCTE+"SELECT COUNT(*) n FROM roster s WHERE s.status='active'"+q.sql,[d,school,d,...q.args])).n>LIST_LIMIT)fail(413,'Choose a class. This school is too large to show every student at once.');
   return ok(await db.all(rosterCTE+"SELECT s.id,s.name,s.admission_no,s.roll,s.class_id,c.grade,c.section,a.status,a.source FROM roster s JOIN classes c ON c.school_id=s.school_id AND c.id=s.class_id LEFT JOIN attendance a ON a.school_id=s.school_id AND a.student_id=s.id AND a.day=? WHERE s.status='active'"+q.sql+(cls?' AND s.class_id=?':'')+' ORDER BY c.grade,c.section,s.roll',[d,school,d,d,...q.args,...(cls?[cls]:[])]));
  }
  if(path==='/api/attendance'&&method==='POST'){

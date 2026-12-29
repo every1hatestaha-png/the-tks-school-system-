@@ -39,7 +39,8 @@ export async function cutoverEvidence(db,s,day=new Date().toLocaleDateString('sv
  (SELECT COALESCE(SUM(fee_billed-fee_settled),0) FROM src) expected_receivable,
  obligations.suppliers expected_supplier,obligations.salaries expected_salary,advance.total+COALESCE((SELECT SUM(CASE WHEN p.paid_on<=z.cutoff THEN p.amount ELSE 0 END-CASE WHEN p.applies=1 AND p.applied_on<=z.cutoff THEN p.amount ELSE 0 END-CASE WHEN p.applies=0 AND p.reversed_on<=z.cutoff THEN p.amount ELSE 0 END) FROM finance_prepaid_receipts p CROSS JOIN scope z WHERE p.school_id=z.sid),0) expected_advance,
  obligations.negative+advance.negative negative_liabilities,
- (SELECT json_group_object(account,CAST(net AS TEXT)) FROM grouped) account_balances
+ (SELECT json_group_object(account,CAST(net AS TEXT)) FROM grouped) account_balances,
+ (SELECT json_object('closed_through',p.closed_through,'accounts',p.accounts,'events',p.events,'volume',p.volume) FROM finance_period_snapshots p WHERE p.school_id=(SELECT sid FROM scope) ORDER BY p.closed_through DESC LIMIT 1) stored
  FROM school CROSS JOIN obligations CROSS JOIN advance`,[s,day]);
  if(!r)throw Error('Current school not found');
  const issues=[],countKeys=['classes','active_students','inactive_students','staff','invoices','receipts','assets','stock_items'],
@@ -63,6 +64,8 @@ export async function cutoverEvidence(db,s,day=new Date().toLocaleDateString('sv
  if(checks.journal_events!==checks.source_events||checks.journal_volume!==checks.source_volume||checks.duplicate_events||checks.invalid_postings||checks.missing_postings||checks.extra_postings)issues.push('Journal source-event integrity mismatch.');
  if(checks.future_entries)issues.push('Future-dated entries exist; current-cutoff snapshot cannot be compared.');
  if(checks.invoice_violations||checks.negative_liabilities||checks.line_mismatches)issues.push('Historical invoice or liability integrity exception.');
+ if(r.stored){const p=JSON.parse(r.stored),want=typeof p.accounts==='string'?JSON.parse(p.accounts):p.accounts,end=p.closed_through+'-31',got=await db.all('SELECT account,SUM(n) net,COUNT(*) legs,SUM(ABS(n)) moved FROM (SELECT debit_account account,amount n FROM finance_journal WHERE school_id=? AND posted_on<=? UNION ALL SELECT credit_account,-amount FROM finance_journal WHERE school_id=? AND posted_on<=?) GROUP BY account',[s,end,s,end]);
+  if(got.length!==Object.keys(want).length||got.some(x=>want[x.account]!==x.net)||got.reduce((n,x)=>n+x.legs,0)!==2*p.events||got.reduce((n,x)=>n+x.moved,0)!==2*p.volume)issues.push('Stored closing balances disagree with the journal.');}
  if(!checks.source_events)issues.push('No financial history exercised; obtain separate accounting acceptance.');
  if(r.demo!==1)issues.push('This environment is not authorized for migration rehearsal.');
  return {evidence_version:1,environment:r.demo===1?'synthetic staging':'not authorized',generated_at:new Date().toISOString(),comparison_ready:issues.length===0,launch_authorized:false,

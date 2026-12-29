@@ -53,6 +53,7 @@ export async function managementApi({db,u,path,method,params,fail}){
   alert('Unpublished exams in period',sum(exams,'drafts'),'Exams');
  }
  async function finances(){
+  const base=await financeBase(db,school,month),held=(k,sign=1)=>sign*(base.accounts[k]||0);
   // All financial numbers in one SQLite statement, so invoice and ledger measures agree to the same read snapshot.
   const result=await db.all(`WITH payment AS (
     SELECT challan_id,SUM(amount) AS paid FROM finance_invoice_payment_events WHERE school_id=? AND paid_on<=? GROUP BY challan_id
@@ -60,7 +61,7 @@ export async function managementApi({db,u,path,method,params,fail}){
     SELECT c.month,c.due_date,c.gross,c.net_total,COALESCE(p.paid,0) AS paid,c.net_total-COALESCE(p.paid,0) AS outstanding
     FROM finance_invoice_totals c LEFT JOIN payment p ON p.challan_id=c.id WHERE c.school_id=? AND c.month<=?
    ), journal AS (
-    SELECT posted_on,debit_account AS d,credit_account AS c,amount FROM finance_journal WHERE school_id=? AND posted_on<=?
+    SELECT posted_on,debit_account AS d,credit_account AS c,amount FROM finance_journal WHERE school_id=? AND posted_on>? AND posted_on<=?
    ), financial AS (
     SELECT COALESCE(SUM(CASE WHEN posted_on BETWEEN ? AND ? THEN (CASE WHEN c IN('fee-income','concessions','other-income') THEN amount ELSE 0 END)-(CASE WHEN d IN('fee-income','concessions','other-income') THEN amount ELSE 0 END) ELSE 0 END),0) AS income,
      COALESCE(SUM(CASE WHEN posted_on BETWEEN ? AND ? THEN (CASE WHEN d IN('salary','rent','utilities','supplies','maintenance','other-expense') THEN amount ELSE 0 END)-(CASE WHEN c IN('salary','rent','utilities','supplies','maintenance','other-expense') THEN amount ELSE 0 END) ELSE 0 END),0) AS expense,
@@ -83,8 +84,10 @@ export async function managementApi({db,u,path,method,params,fail}){
    ) SELECT 'finance' AS type,json_object('income',income,'expense',expense,'cash_in',cash_in,'cash_out',cash_out,'cash',cash,'bank',bank,'clearing',clearing,'receivable',receivable,'supplier',supplier,'salary',salary,'advances',advances,'entries',entries) AS payload FROM financial
    UNION ALL SELECT 'billing',json_object('invoices',invoices,'gross',gross,'net',net,'paid',paid,'due',due,'unpaid',unpaid,'overdue',overdue) FROM bill
    UNION ALL SELECT 'outstanding',json_object('total',total,'overdue',overdue,'late',late,'overpaid',overpaid) FROM outstanding
-   UNION ALL SELECT 'controls',json_object('pending',(SELECT COUNT(*) FROM finance_approval_requests r WHERE r.school_id=? AND NOT EXISTS(SELECT 1 FROM finance_approval_decisions d WHERE d.school_id=r.school_id AND d.request_id=r.id)),'violations',(SELECT COUNT(DISTINCT challan_id) FROM finance_receipt_balance_violations WHERE school_id=?))`,[school,asOf,school,asOf.slice(0,7),school,asOf,start,through,start,through,start,through,start,through,start,through,asOf,month,asOf,asOf,school,school]);
+   UNION ALL SELECT 'controls',json_object('pending',(SELECT COUNT(*) FROM finance_approval_requests r WHERE r.school_id=? AND NOT EXISTS(SELECT 1 FROM finance_approval_decisions d WHERE d.school_id=r.school_id AND d.request_id=r.id)))`,[school,asOf,school,asOf.slice(0,7),school,base.after,asOf,start,through,start,through,start,through,start,through,start,through,asOf,month,asOf,asOf,school]);
   const r=Object.fromEntries(result.map(x=>[x.type,JSON.parse(x.payload)])),f=r.finance,b=r.billing,o=r.outstanding;
+  r.controls.violations=(await db.one('WITH '+overpaidSql+' SELECT n FROM overpaid',[school,(await financeBase(db,school,asOf.slice(0,7))).after,'9999-12-31'])).n;
+  for(const k of ['cash','bank','clearing','receivable'])f[k]+=held(k);f.supplier+=held('trade-payable',-1);f.salary+=held('salary-payable',-1);f.advances+=held('advances',-1);
   metric('Net income',f.income,'PKR',period+' · accrual ledger');
   metric('Net expenses',f.expense,'PKR',period+' · accrual ledger');
   metric('Operating surplus / deficit',f.income-f.expense,'PKR',period+' · income less expenses');
