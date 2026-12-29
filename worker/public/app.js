@@ -19,7 +19,7 @@ const roleWorkspaces={
 for(const [role,group] of [['admin',1],['teacher',0]]){navs[role].push('Reviews');roleWorkspaces[role].groups[group][1].push('Reviews')}labels.Reviews='Academic approvals';paths.Reviews='check';navs.admin.push('Controls');navs.accountant.push('Controls');labels.Controls='Change approvals';paths.Controls='check';roleWorkspaces.admin.groups[3][1].splice(1,0,'Controls');roleWorkspaces.accountant.groups[0][1].push('Controls');
 let controlStatus='pending',controlOffset=0,children=[],childId='',contactFilter='';
 const workspace=()=>roleWorkspaces[me?.role]||roleWorkspaces.student;
-const weekDays=['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];const academicTabs=['All days',...weekDays.slice(1)];
+const weekDays=['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const timeLabel=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 const minutes=v=>{const m=/^(\d\d):(\d\d)$/.exec(v);if(!m)throw Error('Enter a start and end time.');return Number(m[1])*60+Number(m[2])};
 
@@ -289,7 +289,7 @@ function financeView(){
  const controls='<div class="toolbar">'+ '<div class="fee-tabs finance-tabs">'+tabs.map(([key,label])=>'<button type="button" class="fee-tab '+(financeTab===key?'selected':'')+'" aria-pressed="'+(financeTab===key)+'" data-action="financeTab:'+key+'">'+label+'</button>').join('')+'</div><label class="filter-label">Reporting month <input class="control" id="month" aria-label="Reporting month" type="month" value="'+esc(month)+'"></label></div>';
  const status='<div class="finance-recon '+(r.reconciled?'':'finance-warning')+'"><span class="stat-icon">'+icon(r.reconciled?'check':'history')+'</span><div><strong>'+esc(r.reconciled?'Ledger checks passed':'Reconciliation needs review')+'</strong><small>'+esc(r.reconciled?'Source posting counts and totals, debits, credits, fees, supplier obligations, payroll and advance subledgers agree through month end.':'Check source postings, trial balance, subledgers, receivables and posting exceptions.')+'</small></div><span class="pill '+(r.reconciled?'':'bad')+'">'+(r.reconciled?'Balanced':'Review')+'</span></div>';
  const summaryRows=(pairs)=>pairs.map(([name,value])=>'<div class="summary-row"><span>'+esc(name)+'</span><b>'+money(value)+'</b></div>').join('');
- let body='';
+ let body;
  if(financeTab==='summary'){
   body=status+'<div class="dashboard-kpis">'+stat('Net income',money(r.income),'wallet',period)+stat('Expenses',money(r.expense),'file',period)+stat('Operating surplus / deficit',money(r.surplus),'history','Recorded income less expenses')+stat('Fee receivables',money(r.fee_receivable),'users','Through month end')+'</div><div class="overview-zone">'+card('Funds position','Recorded balances through month end',summaryRows([['Cash on hand',r.cash_balance],['Bank',r.bank_balance],['Receipts clearing',r.clearing_balance],['Supplier payables',r.supplier_payable],['Salary payables',r.salary_payable],['Student advances held',r.advance_liability],['Cash / bank debits this month',r.cash_in],['Cash / bank credits this month',r.cash_out]])+'<p class="form-note">Clearing is used for cheque and other unallocated receipt methods. Transfers are included in account movements; these are not bank-statement balances.</p>')+card('Fee reconciliation','Billing and transaction-date collections',summaryRows([['Billed this month',r.fee_billed],['Net receipts this month',r.fee_received],['Expected outstanding through month-end',r.fee_expected],['Ledger fee receivables',r.fee_receivable],['Difference',r.fee_receivable-r.fee_expected],['Supplier balance difference',r.supplier_payable-r.supplier_expected],['Payroll balance difference',r.salary_payable-r.salary_expected],['Advance balance difference',r.advance_liability-r.advance_expected]])+'<div class="summary-row"><span>Historical receipt balance exceptions</span><b>'+r.overpaid+'</b></div>'+btn('Open fees','openFee:billing','','secondary'))+'</div><div class="overview-zone">'+card('Period income and expense','Accrual posting basis · PKR',summaryRows([['Net income',r.income],['Recorded expenses',r.expense],['Surplus / deficit',r.surplus]])+'<p class="form-note">Monthly tuition is recognized on the first day of its billing month; collections use the recorded payment date. This is not a statutory financial statement.</p>')+card('Accounting controls','Review before closing the period','<div class="report-links">'+btn('Review journal','financeTab:journal','file','secondary')+btn('Review trial balance','financeTab:trial','check','secondary')+'</div><p class="form-note">Issued records are retained. Manual vouchers, reversals and fee changes require independent approval in authenticated staging.</p>')+'</div>';
  }else if(financeTab==='journal'){
@@ -682,7 +682,7 @@ async function cutoverExport(){
 }
 function institutionView(){
  const d=data,p=d.policy,v=d.latest,pending=v?.status==='pending',current=v?.school_session===d.school.session,refs=d.gates.filter(g=>g.approved_reference).length;
- let form='';
+ let form;
  if(pending){
   const maker=v.created_by===me.id;
   form=card('Revision '+v.revision+' awaiting review',current?'Independent approval is required before this policy becomes effective.':'The session has changed. Withdraw or reject this proposal before creating a new one.',institutionPolicySummary(v)+'<div class="row-actions">'+btn(maker?'Withdraw proposal':'Review proposal','instDecide:'+v.id,'check','secondary')+'</div>');
@@ -752,7 +752,7 @@ function openWorkspaceSearch(){
 // Interface behaviour shared by every page: steady loading, focus, badges, sorting and quick navigation.
 let accountOffset=0,accountRole='',auditOffset=0,rollPlan=new Map(),rollSpecial=new Map();
 const LARGE=300;
-let paintedPage='',badges={},badgeAt=0,badgeTimer=0,searchTimer=0,studentTimer=0;
+let paintedPage='',badges={},badgeAt=0,searchTimer=0,studentTimer=0;
 // A refresh of the page already on screen keeps it visible, instead of flashing a loading message.
 function holdScreen(){const c=$('.content');if(!c||!data||paintedPage!==page)return false;c.classList.add('is-busy');c.setAttribute('aria-busy','true');return true}
 const skeleton=()=>'<div class="skeleton" role="status"><span class="sr-only">Loading records…</span><i class="sk-title"></i><div class="sk-tiles"><i></i><i></i><i></i><i></i></div><i class="sk-card"></i></div>';
@@ -1089,7 +1089,7 @@ async function checkSessionStatus(){
  if(!strictFinanceUI||!me||sessionCheckRunning||document.visibilityState==='hidden'||savingDraft||institutionSaving||modalOperation?.state==='saving')return;
  const epoch=sessionEpoch,account=me.id;sessionCheckRunning=true;
  try{const status=await api('/account/session-status');if(epoch===sessionEpoch&&status.account_id!==account)login('The signed-in account changed. Sign in again.')}
- catch(e){/* A disconnected computer still hides expired data at the last confirmed deadline. */
+ catch{/* A disconnected computer still hides expired data at the last confirmed deadline. */
   if(epoch===sessionEpoch&&me&&sessionDeadline>0&&Date.now()>=sessionDeadline)login('Your session timed out. Sign in to continue.');
  }
  finally{sessionCheckRunning=false}

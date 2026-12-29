@@ -17,7 +17,8 @@ const billingItems=byClass=>`WITH x AS (SELECT ? AS month,? AS cutoff),pupils AS
   AND NOT EXISTS(SELECT 1 FROM fee_plan_stop_status e WHERE e.school_id=t.school_id AND e.plan_id=t.plan_id AND e.status='approved' AND t.for_month>e.last_month AND (e.target_id IS NULL OR e.target_id IN(t.student_id,t.class_id)))
   AND NOT EXISTS(SELECT 1 FROM challan_lines l WHERE l.school_id=t.school_id AND l.student_id=t.student_id AND l.plan_id=t.plan_id AND l.for_month=t.for_month)
  ) `;
-function billingInput({month,due,cls,today,strict,fail}){
+/** @param {{month:any,due?:any,today:any,strict:any,fail:any}} input */
+function billingInput({month,due,today,strict,fail}){
  const current=today.slice(0,7),last=feeMonthAdd(current,FEE_MONTHS_AHEAD);
  if(due!==undefined&&!due.startsWith(month))fail(400,'Due date must be in billing month.');
  if(strict&&month<current)fail(400,'New challans cannot be created for a past month. Use an approved opening balance or adjustment.');

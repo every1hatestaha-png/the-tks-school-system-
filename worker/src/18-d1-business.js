@@ -7,12 +7,10 @@ const txt=(v,l,max=120)=>{if(typeof v!=='string'||!v.trim()||v.length>max)fail(4
 const stmt=(db,sql,args=[])=>db.prepare(sql).bind(...args),all=async(db,sql,args=[])=> (await stmt(db,sql,args).all()).results||[],one=(db,sql,args=[])=>stmt(db,sql,args).first(),run=(db,sql,args=[])=>stmt(db,sql,args).run();
 function studentScope(u,a='s'){return u.role==='teacher'?[' AND EXISTS(SELECT 1 FROM teacher_classes tc WHERE tc.school_id='+a+'.school_id AND tc.class_id='+a+'.class_id AND tc.user_id=?)',[u.id]]:family(u)?[' AND '+a+'.id=?',[u.student_id]]:['',[]]}
 function classScope(u,a='c'){return u.role==='teacher'?[' AND EXISTS(SELECT 1 FROM teacher_classes tc WHERE tc.school_id='+a+'.school_id AND tc.class_id='+a+'.id AND tc.user_id=?)',[u.id]]:family(u)?[' AND EXISTS(SELECT 1 FROM students s WHERE s.school_id='+a+'.school_id AND s.class_id='+a+'.id AND s.id=?)',[u.student_id]]:['',[]]}
-async function student(db,u,id){const [q,a]=studentScope(u);const s=await one(db,'SELECT s.* FROM students s WHERE s.school_id=? AND s.id=?'+q,[u.school_id,id,...a]);if(!s)fail(404,'Student not found.');return s}
 async function klass(db,u,id){const [q,a]=classScope(u);const c=await one(db,'SELECT c.* FROM classes c WHERE c.school_id=? AND c.id=?'+q,[u.school_id,id,...a]);if(!c)fail(404,'Section not found.');return c}
 const academicWriteGuard=(u,cls)=>({sql:"EXISTS(SELECT 1 FROM users a WHERE a.school_id=? AND a.id=? AND a.active=1 AND (a.role='admin' OR (a.role='teacher' AND EXISTS(SELECT 1 FROM teacher_classes tc WHERE tc.school_id=a.school_id AND tc.user_id=a.id AND tc.class_id=?))))",args:[u.school_id,u.id,cls]});
 const audit=(db,u,event,id)=>stmt(db,'INSERT INTO audit VALUES(?,?,?,?,?,?)',[uuid(),u.school_id,u.id,event,id,now()]);
 const auditIfChanged=(db,u,event,id)=>stmt(db,'INSERT INTO audit SELECT ?,?,?,?,?,? WHERE changes()>0',[uuid(),u.school_id,u.id,event,id,now()]);
-const upsertChunks=(db,table,rows,suffix)=>{const size=Math.floor(90/rows[0].length),st=[];for(let i=0;i<rows.length;i+=size){const part=rows.slice(i,i+size);st.push(stmt(db,'INSERT INTO '+table+' VALUES '+part.map(r=>'('+r.map(()=>'?').join(',')+')').join(',')+' '+suffix,part.flat()))}return st};
 // Paged financial registers: one statement shares a transaction snapshot. Aggregate
 // controls describe the complete filtered result, never just the visible page.
 async function registerPage(db,sql,args,params,{collection=false,arrears=false}={}){
@@ -72,7 +70,7 @@ export async function d1BusinessApi({req,db,u,preview=false,credentials=null,syn
   if(enterprise)return json(enterprise.status,enterprise.data);
   const finance=await financeApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now});
   if(finance)return json(finance.status,finance.data);
-  const batch=await batchAdminApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now});
+  const batch=await batchAdminApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,readBody:()=>body(req),fail,uuid,now});
   if(batch)return json(batch.status,batch.data);
   const control=await controlsApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now,credentials});
   if(control)return json(control.status,control.data);
@@ -80,7 +78,7 @@ export async function d1BusinessApi({req,db,u,preview=false,credentials=null,syn
   if(account)return json(account.status,account.data);
   const institution=await institutionApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now,preview,idleMs});
   if(institution)return json(institution.status,institution.data);
-  const management=await managementApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now});
+  const management=await managementApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,fail});
   if(management)return json(management.status,management.data);
   const inventory=await inventoryApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now});
   if(inventory)return json(inventory.status,inventory.data);

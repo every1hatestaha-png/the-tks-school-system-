@@ -28,7 +28,7 @@ function expandRollover(plan,students,cls,fail){
  for(const r of order)if(!r.roll){const t=take(r.to);let n=next.get(r.to)??Math.max(0,...[...t].map(x=>/^\d{1,6}$/.test(x)?Number(x):0));do n++;while(t.has(String(n)));next.set(r.to,n);t.add(String(n));r.roll=String(n);renumbered++}
  return {issues,renumbered,rows:rows.map(r=>({student_id:r.s.id,outcome:r.outcome,...(r.outcome==='promote'?{to_class_id:r.to,roll:r.roll}:{})}))};
 }
-export async function batchAdminApi({db,u,path,method,readBody,fail,uuid,now,params}){
+export async function batchAdminApi({db,u,path,method,readBody,fail,uuid,now}){
  if(!path.startsWith('/api/admin/batches'))return null;
  if(u.role!=='admin')fail(403,'Batch operations are restricted to school administration.');
  const s=u.school_id,day=batchDay(),op=(sql,...args)=>({sql,args}),ok=(data,status=200)=>({data,status});
@@ -128,7 +128,7 @@ export async function batchAdminApi({db,u,path,method,readBody,fail,uuid,now,par
   if(kind==='rollover')ops.push(op('UPDATE schools SET session=? WHERE id=? AND '+present,next,s,s,id),op('UPDATE school_timetable SET archived=1 WHERE school_id=? AND archived=0 AND '+present,s,s,id),op('UPDATE school_homework SET archived=1,updated_at=? WHERE school_id=? AND archived=0 AND '+present,ts,s,s,id));
   ops.push(audit);
  }
- const result=await db.batch(ops);
+ await db.batch(ops);
  // D1 and SQLite execute batches atomically. Verify the inserted job, independent of CTE change reporting.
  if(!await db.one('SELECT id FROM admin_batch_runs WHERE school_id=? AND id=?',[s,id]))fail(409,'School records changed during review. No changes were applied; validate again.');
  return ok({id,count:rows.length,summary:preview.summary,session:next},201);

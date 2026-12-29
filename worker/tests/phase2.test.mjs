@@ -68,7 +68,7 @@ test('concessions and tuition need a second person',async t=>{
 });
 
 test('privileged accounts need two people from start to finish',async t=>{
- const {db,call,login,enrol}=await start(),NEW='another-long-password-9';let made;
+ const {db,call,enrol}=await start(),NEW='another-long-password-9';let made;
  await t.test('one person cannot create a working administrator or accountant',async()=>{
   for(const role of ['admin','accountant']){const r=await call('admin1','POST','/api/admin/accounts',{role,email:role+'9@demo.invalid',name:role+' nine',reason:'New hire'});assert.equal(r.data.pending_approval,true);if(role==='admin')made=r.data;assert.equal((await call('x'+role,'POST','/api/login',{email:r.data.email,password:r.data.temporary_password})).status,401)}
   assert.throws(()=>db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,?,1)').run('z',S,'z@demo.invalid','Z','admin','x',null),/second person/);
@@ -119,7 +119,7 @@ test('with only two administrators an accountant can approve a reset',async()=>{
 });
 
 test('two-step sign-in',async t=>{
- const {db,call,login,code,mod,jars}=await start();let codes;
+ const {db,call,code,mod,jars}=await start();let codes;
  await t.test('matches the RFC 6238 test vector',async()=>{assert.equal(await mod.mfaCode('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',Math.floor(1111111109/30)),'081804')});
  await t.test('password alone is not enough, and a code works once',async()=>{
   const fresh='laptop',mail={email:'admin1@demo.invalid',password:PASSWORD};

@@ -6,7 +6,7 @@ const pathData={dashboard:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect 
 const icon=n=>'<svg class="ico" aria-hidden="true" viewBox="0 0 24 24">'+(pathData[n]||pathData.file)+'</svg>';
 const navs={admin:['Dashboard','Students','Classes','Teachers','Attendance','Timetable','Homework','Exams','Fees','Staff','Enrollment','Batches','Accounts','Audit'],accountant:['Dashboard','Students','Classes','Fees'],teacher:['Dashboard','Students','Classes','Attendance','Timetable','Homework','Exams'],student:['Dashboard','Timetable','Homework','Attendance','Exams','Fees'],parent:['Dashboard','Timetable','Homework','Attendance','Exams','Fees']},labels={Dashboard:'Overview',Classes:'Classes & sections',Students:'Student directory',Teachers:'Teachers & assignments',Attendance:'Attendance',Timetable:'Timetable',Homework:'Homework diary',Fees:'Fees & challans',Exams:'Exams & results',Staff:'Staff directory',Enrollment:'Enrollment reports',Batches:'Batch administration',Accounts:'User access',Audit:'Activity log'};
 const navGroups=[['Workspace',['Dashboard']],['School',['Students','Classes','Teachers']],['Academics',['Attendance','Timetable','Homework','Exams']],['Finance',['Fees']],['Administration',['Staff','Enrollment','Batches','Accounts','Audit']]];
-const weekDays=['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];const academicTabs=['All days',...weekDays.slice(1)];
+const weekDays=['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const timeLabel=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 const minutes=v=>{const m=/^(\d\d):(\d\d)$/.exec(v);if(!m)throw Error('Enter a start and end time.');return Number(m[1])*60+Number(m[2])};
 

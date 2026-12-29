@@ -94,7 +94,7 @@ export async function familiesApi({db,u,path,method,params,readBody,fail,uuid,no
  fail(405,'Unsupported family record action.');
 }
 // Children linked to one parent account.
-async function accountChildren({db,school,id,method,readBody,fail,audit,uuid}){
+async function accountChildren({db,school,id,method,readBody,fail,audit}){
  const account=await db.one("SELECT id,role,student_id FROM users WHERE school_id=? AND id=?",[school,id]);if(!account)fail(404,'Account not found.');if(account.role!=='parent')fail(400,'Only a parent account can have several children.');
  const list=()=>db.all('SELECT s.id,s.name,s.admission_no,s.status,c.grade,c.section,(s.id=?) AS is_default FROM user_students l JOIN students s ON s.school_id=l.school_id AND s.id=l.student_id JOIN classes c ON c.school_id=s.school_id AND c.id=s.class_id WHERE l.school_id=? AND l.user_id=? ORDER BY is_default DESC,s.name,s.id',[account.student_id,school,id]);
  if(method==='GET')return {children:await list(),suggestions:await db.all(`SELECT DISTINCT o.id,o.name,o.admission_no,c.grade,c.section FROM user_students l JOIN student_guardians a ON a.school_id=l.school_id AND a.student_id=l.student_id JOIN student_guardians b ON b.school_id=a.school_id AND b.guardian_id=a.guardian_id JOIN students o ON o.school_id=b.school_id AND o.id=b.student_id AND o.status='active' JOIN classes c ON c.school_id=o.school_id AND c.id=o.class_id

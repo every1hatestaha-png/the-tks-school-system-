@@ -13,7 +13,7 @@ const batchHash=async data=>Array.from(new Uint8Array(await crypto.subtle.digest
 const batchValidDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const incoming="WITH incoming AS (SELECT json_extract(value,'$.id') AS id,json_extract(value,'$.admission_no') AS admission_no,json_extract(value,'$.name') AS name,json_extract(value,'$.guardian') AS guardian,json_extract(value,'$.class_id') AS class_id,json_extract(value,'$.roll') AS roll,json_extract(value,'$.concession') AS concession,json_extract(value,'$.admitted') AS admitted FROM json_each(?)) ";
 const plans="WITH plans AS (SELECT json_extract(value,'$.id') AS id,json_extract(value,'$.outcome') AS outcome,json_extract(value,'$.from_class') AS from_class,json_extract(value,'$.from_roll') AS from_roll,json_extract(value,'$.concession') AS concession,json_extract(value,'$.to_class') AS to_class,json_extract(value,'$.to_roll') AS to_roll,json_extract(value,'$.to_status') AS to_status FROM json_each(?)) ";
-export async function batchAdminApi({db,u,path,method,readBody,fail,uuid,now,params}){
+export async function batchAdminApi({db,u,path,method,readBody,fail,uuid,now}){
  if(!path.startsWith('/api/admin/batches'))return null;
  if(u.role!=='admin')fail(403,'Batch operations are restricted to school administration.');
  const s=u.school_id,day=batchDay(),op=(sql,...args)=>({sql,args}),ok=(data,status=200)=>({data,status});
@@ -99,7 +99,7 @@ export async function batchAdminApi({db,u,path,method,readBody,fail,uuid,now,par
   if(kind==='rollover')ops.push(op('UPDATE schools SET session=? WHERE id=? AND '+present,next,s,s,id),op('UPDATE school_timetable SET archived=1 WHERE school_id=? AND archived=0 AND '+present,s,s,id),op('UPDATE school_homework SET archived=1,updated_at=? WHERE school_id=? AND archived=0 AND '+present,ts,s,s,id));
   ops.push(audit);
  }
- const result=await db.batch(ops);
+ await db.batch(ops);
  // D1 and SQLite execute batches atomically. Verify the inserted job, independent of CTE change reporting.
  if(!await db.one('SELECT id FROM admin_batch_runs WHERE school_id=? AND id=?',[s,id]))fail(409,'School records changed during review. No changes were applied; validate again.');
  return ok({id,count:rows.length,summary:preview.summary,session:next},201);

@@ -36,7 +36,7 @@ export async function accountsAdminApi({db,u,path,method,readBody,params,fail,uu
   ]);return ok({id,email,...(temporary?{temporary_password:temporary}:{preview:true})},201);
  }
  const kids=path.match(/^\/api\/admin\/accounts\/([^/]+)\/children$/);
- if(kids)return ok(await accountChildren({db,school:s,id:kids[1],method,readBody,fail,audit,uuid}));
+ if(kids)return ok(await accountChildren({db,school:s,id:kids[1],method,readBody,fail,audit}));
  const m=path.match(/^\/api\/admin\/accounts\/([^/]+)$/);
  if(m&&method==='PATCH'){
   const a=await get(m[1]),b=await readBody();
