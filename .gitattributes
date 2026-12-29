@@ -1,0 +1,3 @@
+# The Worker build must be byte-for-byte reproducible, including on Windows.
+* text=auto eol=lf
+*.png binary
