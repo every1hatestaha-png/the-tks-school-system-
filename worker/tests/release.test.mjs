@@ -12,7 +12,7 @@ test('the build matches the recorded release bundle',async()=>{
  assert.equal(r.sha256,lock.bundle_sha256,'Bundle changed. If intended, update worker/release.lock.json in the same commit.');
 });
 test('the baseline migration recreates the recorded schema',async()=>{
- const db=emptyDatabase(),rows=db.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'").all();
+ const db=emptyDatabase(1),rows=db.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'").all();
  const actual=Object.fromEntries(rows.map(x=>[x.type+':'+x.name,createHash('sha256').update(x.sql).digest('hex')]));
  assert.deepEqual(actual,await read('./schema.lock.json'));
  const n=t=>rows.filter(x=>x.type===t).length;

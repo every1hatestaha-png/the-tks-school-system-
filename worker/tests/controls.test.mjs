@@ -1,16 +1,16 @@
-// Controls that already work in release 0.30.0. Later phases must keep these green.
+// Controls present since release 0.30.0. Later phases must keep these green.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID as id} from 'node:crypto';
 import {start,today,month,PASSWORD} from './harness.mjs';
-test('release 0.30.0 controls',async t=>{
+test('baseline controls',async t=>{
  const {db,call}=await start();let bills;
  await t.test('anonymous and cross-origin requests are refused',async()=>{
   assert.equal((await call(null,'GET','/api/students')).status,401);
   assert.equal((await call('admin1','POST','/api/classes',{}, {from:'https://evil.example'})).status,403);
  });
  await t.test('health check passes and responses carry security headers',async()=>{
-  const r=await call(null,'GET','/health');assert.equal(r.status,200);assert.equal(r.data.release,'0.30.0');
+  const r=await call(null,'GET','/health');assert.equal(r.status,200);assert.equal(r.data.release,'0.31.0');
   for(const h of ['content-security-policy','strict-transport-security','x-frame-options'])assert.ok(r.headers.get(h),h);
  });
  await t.test('challan generation is idempotent',async()=>{

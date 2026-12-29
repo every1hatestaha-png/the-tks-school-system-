@@ -1,6 +1,6 @@
 # The Knowledge School ERP — independent development project
 
-> **Live staging code is in [`worker/`](worker/README.md) (release 0.30.0).** The rest of this README describes the older Phase 5 version, which is not deployed.
+> **Live staging code is in [`worker/`](worker/README.md) (release 0.31.0, not deployed yet; staging runs 0.30.0).** The rest of this README describes the older Phase 5 version, which is not deployed.
 
 An original TKS-inspired school management portal developed for a prospective client campus, with a burgundy/navy visual system. This is **not the official TKS network portal**. The campus name, logo approval, grading policy and operational requirements still need confirmation.
 

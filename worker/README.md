@@ -1,8 +1,8 @@
-# TKS ERP Worker (live staging, release 0.30.0)
+# TKS ERP Worker (release 0.31.0)
 
-This folder is the source of what runs on staging. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
+This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.31.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
-It was recovered on 29 December 2026 from the deployed Cloudflare Worker because Phases 6 to 30 had never been pushed. The build is byte-for-byte identical to that deployment (hash in `release.lock.json`).
+It was recovered on 29 December 2026 from the deployed Cloudflare Worker because Phases 6 to 30 had never been pushed. The recovered build was byte-for-byte identical to that deployment (hash under `previous` in `release.lock.json`).
 
 Not recovered: the original test suite, the individual migrations for Phases 6 to 30, and their commit history. If you still have them, add them.
 
@@ -13,5 +13,17 @@ npm run worker:test    # release, schema and control tests
 
 - `src/NN-name.js` files are joined in filename order and share one scope. Keep the number prefixes. They are not standalone modules.
 - `migrations/0001_baseline_0_30_0.sql` is for new, empty databases only. Never apply it to the current staging database.
-- `AUTH_PEPPER` is a Cloudflare secret. Losing it makes every stored password unusable. Never commit it.
+- `AUTH_PEPPER` is a Cloudflare secret. Losing or changing it makes every stored password and two-step secret unusable. Never commit it.
 - When a change is meant to alter the bundle, update `release.lock.json` in the same commit.
+
+## Release 0.31.0: second-person control
+
+- Concessions, tuition, and administrator or accountant accounts change only after a second person approves. Database triggers enforce this as well as the API.
+- For a new or reset privileged account, the requester sees the temporary password and the approver sees an activation code. Both are needed.
+- Administrators and accountants must set up two-step sign-in before they can do anything else.
+- The activity log stores old and new values for students, classes and account access.
+- `public/qr.js` is qrcode-generator 2.x by Kazuhiko Arase, MIT licence.
+
+Deploy order: back up, apply `0002_access_and_change_control.sql`, then deploy the Worker. The older Worker keeps running after the migration, but its direct fee and concession edits are refused.
+
+Not covered: two colluding people, or someone with direct Cloudflare access, can still bypass these controls. A school with one administrator and no accountant needs the operator to add the second administrator.
