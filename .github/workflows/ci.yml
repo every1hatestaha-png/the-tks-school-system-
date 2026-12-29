@@ -14,3 +14,6 @@ jobs:
           node-version: '24'
       - run: npm run check
       - run: npm test
+      - run: npm run worker:build
+      - run: node --check dist/worker.mjs
+      - run: npm run worker:test

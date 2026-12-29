@@ -11,6 +11,9 @@
     "seed:demo": "node src/seed.mjs",
     "test": "node --test tests/*.test.mjs",
     "check": "node --check src/server.mjs && node --check src/admin.mjs && node --check src/academics.mjs && node --check preview/worker.mjs && node --check public/app.js && node --check src/batch-admin.mjs && node --check src/accounts-admin.mjs",
-    "preview:local": "node preview/dev.mjs"
+    "preview:local": "node preview/dev.mjs",
+    "worker:build": "node worker/build.mjs",
+    "worker:test": "node --test worker/tests/*.test.mjs",
+    "test:all": "npm test && npm run worker:test"
   }
 }
