@@ -220,3 +220,9 @@ body{line-height:1.55}
 .mg-rule-config{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
 .mg-rule-config input{width:100%;min-width:0}
 .mg-rule-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+/* Families */
+.field.tick span{display:flex;align-items:center;gap:10px}.field.tick input{width:20px;height:20px;min-height:0;flex:none;margin:0}
+.child-bar{display:flex;margin:0 0 16px;padding:10px 14px;border:1px solid #cfdcee;border-radius:12px;background:#fff}.child-bar .filter-label{flex-wrap:wrap}
+.directory-summary.four-up{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.family-card{margin-bottom:18px}
+@media(max-width:520px){.family-card .table th,.family-card .table td{padding-left:6px;padding-right:6px}.family-card .table{min-width:0}}

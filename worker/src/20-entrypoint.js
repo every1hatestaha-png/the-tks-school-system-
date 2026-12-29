@@ -29,9 +29,12 @@ async function session(db,req,{touch=true}={}){
  let user=await read();if(!user)return null;
  // Reject a stale tab before touching the current account's inactivity clock.
  const expected=req.headers.get('x-tks-account');if(expected&&expected!==user.id)fail(401,'The signed-in account changed in another tab. Sign in again.');
+ // A parent names the child for each request, so two open tabs cannot mix up two children.
+ const child=req.headers.get('x-tks-student');
+ if(child&&user.role==='parent'&&child!==user.student_id){if(!await one(db,'SELECT 1 FROM user_students WHERE school_id=? AND user_id=? AND student_id=?',[user.school_id,user.id,child]))fail(403,'This child is not linked to your account.');user.student_id=child}
  if(touch&&user.last_seen_at<=t-TOUCH){
   const update=await run(db,'UPDATE session_activity SET last_seen_at=? WHERE token_hash=? AND last_seen_at>? AND last_seen_at<=? AND EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1)',[t,token,t-IDLE,t-TOUCH,token,t]);
-  if(update.meta?.changes)user.last_seen_at=t;else user=await read();
+  if(update.meta?.changes)user.last_seen_at=t;else {const again=await read();user=again&&{...again,student_id:user.student_id}}
  }
  return user;
 }
@@ -79,7 +82,7 @@ async function handle(req,env,context){
  const {expires_at,last_seen_at,...u}=current;u.must_setup_mfa=mfaRequired(u.role)&&!u.mfa_enabled;context.deadline=Math.min(expires_at,last_seen_at+IDLE);
  if(p==='/api/account/session-status'&&m==='GET')return json(200,{ok:true,account_id:u.id,expires_at:new Date(Math.min(expires_at,last_seen_at+IDLE)).toISOString(),idle_timeout_minutes:IDLE/60000});
  if(p==='/api/account/session-status')fail(405,'Unsupported method.');
- if(p==='/api/me'&&m==='GET')return json(200,{user:u,school:await one(db,'SELECT id,name,campus,session,demo FROM schools WHERE id=?',[u.school_id])});
+ if(p==='/api/me'&&m==='GET')return json(200,{user:u,...(u.role==='parent'?{children:await all(db,'SELECT s.id,s.name,s.status,c.grade,c.section FROM user_students l JOIN students s ON s.school_id=l.school_id AND s.id=l.student_id JOIN classes c ON c.school_id=s.school_id AND c.id=s.class_id WHERE l.school_id=? AND l.user_id=? ORDER BY (s.id=(SELECT student_id FROM users WHERE id=l.user_id)) DESC,s.name,s.id',[u.school_id,u.id])}:{}),school:await one(db,'SELECT id,name,campus,session,demo FROM schools WHERE id=?',[u.school_id])});
  if(p==='/api/logout'&&m==='POST'){await db.batch([stmt(db,'DELETE FROM sessions WHERE token_hash=? AND user_id=?',[await tokenDigest(authToken(req)),u.id]),stmt(db,'INSERT INTO audit SELECT ?,?,?,?,?,? WHERE changes()>0',[uuid(),u.school_id,u.id,'account.signed_out',u.id,now()])]);return json(200,{ok:true},{'set-cookie':secureCookie('',0)});}
  if(p==='/api/account/change-password'&&m==='POST'){
   const b=await body(req),old=b.current_password,newPw=b.new_password;

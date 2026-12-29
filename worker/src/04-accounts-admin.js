@@ -9,7 +9,7 @@ export async function accountsAdminApi({db,u,path,method,readBody,fail,uuid,now,
  const request=(kind,target,b,extra={})=>controlRequestOp({id:uuid(),school:s,kind,target,reason:controlReason(b.reason,fail),actor:u.id,at:now(),...extra});
  const get=async id=>{const a=await db.one('SELECT id,role,email,active FROM users WHERE school_id=? AND id=?',[s,id]);if(!a)fail(404,'Account not found.');if(protectedAccount(a.id))fail(403,'This preview role is protected.');if(a.id===u.id)fail(403,'Another administrator must change your account.');return a};
  if(path==='/api/admin/accounts'&&method==='GET'){
-  const rows=await db.all("SELECT u.id,u.name,u.role,u.email,u.active,u.student_id,st.admission_no,st.name AS student_name,COALESCE(o.requires_change,0) AS requires_change,(SELECT COUNT(*) FROM sessions se WHERE se.user_id=u.id AND se.expires_at>?"+(idleMs?" AND EXISTS(SELECT 1 FROM session_activity a WHERE a.token_hash=se.token_hash AND a.last_seen_at>?)":"")+") AS active_sessions FROM users u LEFT JOIN students st ON st.school_id=u.school_id AND st.id=u.student_id LEFT JOIN account_onboarding o ON o.school_id=u.school_id AND o.user_id=u.id WHERE u.school_id=? ORDER BY u.role,u.name",[Date.now(),...(idleMs?[Date.now()-idleMs]:[]),s]);
+  const rows=await db.all("SELECT u.id,u.name,u.role,u.email,u.active,u.student_id,st.admission_no,st.name AS student_name,(SELECT COUNT(*) FROM user_students l WHERE l.school_id=u.school_id AND l.user_id=u.id) AS children,COALESCE(o.requires_change,0) AS requires_change,(SELECT COUNT(*) FROM sessions se WHERE se.user_id=u.id AND se.expires_at>?"+(idleMs?" AND EXISTS(SELECT 1 FROM session_activity a WHERE a.token_hash=se.token_hash AND a.last_seen_at>?)":"")+") AS active_sessions FROM users u LEFT JOIN students st ON st.school_id=u.school_id AND st.id=u.student_id LEFT JOIN account_onboarding o ON o.school_id=u.school_id AND o.user_id=u.id WHERE u.school_id=? ORDER BY u.role,u.name",[Date.now(),...(idleMs?[Date.now()-idleMs]:[]),s]);
   return ok({preview,accounts:rows.map(x=>({...x,protected:x.id===u.id||protectedAccount(x.id)}))});
  }
  if(path==='/api/admin/accounts'&&method==='POST'){
@@ -17,7 +17,7 @@ export async function accountsAdminApi({db,u,path,method,readBody,fail,uuid,now,
   if(!roles.includes(role))fail(400,'Choose a valid role.');
   if(!name||name.length>120||!email||email.length>200||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail(400,'A name and valid email are required.');
   if((preview||synthetic)&&!/@(?:preview|demo)\.invalid$/.test(email))fail(400,'Private staging accepts fictional @preview.invalid or @demo.invalid addresses only.');
-  const family=['student','parent'].includes(role),studentId=family?b.student_id:null;
+  const family=['student','parent'].includes(role),children=role==='parent'?await familyChildIds(db,s,b.student_ids??[b.student_id||''],fail):null,studentId=children?children[0]:family?b.student_id:null;
   if(family&&!await db.one('SELECT id FROM students WHERE school_id=? AND id=?',[s,studentId||'']))fail(404,'Select a student from this school.');
   const id=uuid(),temporary=credentials?credentials.generate():null,hash=credentials?await credentials.hash(temporary):'preview-disabled';
   // Administrators and accountants can move or approve money, so a second person must approve them.
@@ -29,9 +29,11 @@ export async function accountsAdminApi({db,u,path,method,readBody,fail,uuid,now,
   }
   await db.batch([
    op('INSERT INTO users VALUES(?,?,?,?,?,?,?,1)',id,s,email,name,role,hash,studentId),
-   op('INSERT INTO account_onboarding VALUES(?,?,?)',s,id,credentials?1:0),audit('account.created',id)
+   op('INSERT INTO account_onboarding VALUES(?,?,?)',s,id,credentials?1:0),...(children||[]).slice(1).map(x=>op('INSERT INTO user_students VALUES(?,?,?)',s,id,x)),audit('account.created',id)
   ]);return ok({id,email,...(temporary?{temporary_password:temporary}:{preview:true})},201);
  }
+ const kids=path.match(/^\/api\/admin\/accounts\/([^/]+)\/children$/);
+ if(kids)return ok(await accountChildren({db,school:s,id:kids[1],method,readBody,fail,audit,uuid}));
  const m=path.match(/^\/api\/admin\/accounts\/([^/]+)$/);
  if(m&&method==='PATCH'){
   const a=await get(m[1]),b=await readBody();

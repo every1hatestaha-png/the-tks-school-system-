@@ -29,6 +29,7 @@ export async function batchAdminApi({db,u,path,method,readBody,fail,uuid,now,par
  if(!['admissions','promotion','rollover'].includes(kind))fail(400,'Choose a valid batch operation.');
  if(!Array.isArray(b.rows)||!b.rows.length||b.rows.length>(kind==='rollover'?1000:500))fail(400,'Provide 1–'+(kind==='rollover'?1000:500)+' rows per batch.');
  const cs=await db.all('SELECT * FROM classes WHERE school_id=?',[s]),cls=new Map(cs.map(c=>[c.id,c])),students=await db.all('SELECT id,admission_no,class_id,roll,status,concession,admitted FROM students WHERE school_id=?',[s]),studentBy=new Map(students.map(x=>[x.id,x]));
+ const known=new Map();let siblings=0;
  const errors=[],rows=[],seen=new Set(),err=(i,m)=>errors.push({row:i+1,message:m}),trim=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max?v.trim():null,runErrors=[];
  const session=school.session,next=kind==='rollover'?nextSession(session):session;
  if(kind==='rollover'&&(!next||b.to_session!==next))runErrors.push('Next academic session must be '+(next||'a valid consecutive year')+'.');
@@ -57,22 +58,27 @@ export async function batchAdminApi({db,u,path,method,readBody,fail,uuid,now,par
   for(const [c,count] of counts)if(count>cls.get(c).capacity)runErrors.push('Final enrollment exceeds capacity in '+cls.get(c).grade+' '+cls.get(c).section+'.');
  }else{
   const admissions=new Set(students.map(x=>x.admission_no.toLowerCase())),rolls=new Set(students.map(x=>batchKey(x.class_id,x.roll))),counts=new Map();
+  for(const g of await db.all('SELECT id,name,phone FROM guardians WHERE school_id=?',[s]))known.set(g.phone+'|'+g.name.toLowerCase(),g.id);
+  const families=new Set(known.keys());
   for(const st of students)if(st.status==='active')counts.set(st.class_id,(counts.get(st.class_id)||0)+1);
   for(const [i,v] of b.rows.entries()){
    const admission=trim(v?.admission_no,40),name=trim(v?.name,120),guardian=trim(v?.guardian,120),roll=trim(v?.roll,20);
    const c=cs.find(x=>typeof v?.grade==='string'&&typeof v?.section==='string'&&x.grade.toLowerCase()===v.grade.trim().toLowerCase()&&x.section.toLowerCase()===v.section.trim().toLowerCase());
    const concession=typeof v?.concession==='string'&&/^\d+$/.test(v.concession.trim())?Number(v.concession):v?.concession;
    if(!admission||!name||!guardian||!roll||!c||!batchValidDate(v.admitted)||v.admitted>day||!Number.isInteger(concession)||concession<0||concession>c.monthly_fee){err(i,'Check required fields, class/section, admitted date and concession.');continue;}
+   const details=familyDetails(v,v.admitted);if(details.error){err(i,details.error);continue;}
+   let contact=null;if(typeof v.guardian_phone==='string'&&v.guardian_phone.trim()){contact=familyGuardian({name:guardian,phone:v.guardian_phone});if(contact.error){err(i,contact.error);continue;}contact.relation=familyRelation(v.relation);if(!contact.relation){err(i,'Relation must be one of: '+guardianRelations.join(', ')+'.');continue;}}
    const key=batchKey(c.id,roll);
    if(admissions.has(admission.toLowerCase())||rolls.has(key)){err(i,'Duplicate admission number or class roll.');continue;}
    if((counts.get(c.id)||0)>=c.capacity){err(i,'Destination class is full.');continue;}
    admissions.add(admission.toLowerCase());rolls.add(key);counts.set(c.id,(counts.get(c.id)||0)+1);
-   rows.push({admission_no:admission,name,guardian,class_id:c.id,roll,concession,admitted:v.admitted});
+   rows.push({admission_no:admission,name,guardian,class_id:c.id,roll,concession,admitted:v.admitted,date_of_birth:details.date_of_birth,gender:details.gender,address:details.address,phone:contact?.phone||null,relation:contact?.relation||null});
+   if(contact){const k=contact.phone+'|'+guardian.toLowerCase();if(families.has(k))siblings++;families.add(k)}
   }
  }
  const valid=!errors.length&&!runErrors.length&&rows.length===b.rows.length,token=valid?await batchHash({school:s,session,next,day,kind,rows}):null;
  const preview={valid,errors,issues:runErrors,token,count:rows.length,from_session:session,to_session:next,effective_on:day,
-  summary:kind==='admissions'?{admit:rows.length}:Object.fromEntries(['promote','retain','graduate'].map(k=>[k,rows.filter(x=>x.outcome===k).length]))};
+  summary:kind==='admissions'?{admit:rows.length,...(siblings?{'joined to an existing family':siblings}:{}),...(rows.some(x=>!x.phone)?{'without a contact number':rows.filter(x=>!x.phone).length}:{})}:Object.fromEntries(['promote','retain','graduate'].map(k=>[k,rows.filter(x=>x.outcome===k).length]))};
  if(!commit)return ok(preview);
  if(!valid)fail(409,'Batch validation failed. Review errors before committing.');
  if(typeof b.token!=='string'||b.token!==token)fail(409,'The validated plan changed. Validate again before committing.');
@@ -81,10 +87,13 @@ export async function batchAdminApi({db,u,path,method,readBody,fail,uuid,now,par
  const audit=op("INSERT INTO audit SELECT ?,?,?,?,?,? WHERE "+present,uuid(),s,u.id,'admin.batch_'+kind,id,ts,s,id);
  let ops;
  if(kind==='admissions'){
-  const payload=JSON.stringify(rows.map(x=>({...x,id:uuid()})));
+  const created=new Map(),payload=JSON.stringify(rows.map(x=>{const k=x.phone&&x.phone+'|'+x.guardian.toLowerCase();if(k&&!known.has(k)&&!created.has(k))created.set(k,{id:uuid(),name:x.guardian,phone:x.phone});return {...x,id:uuid(),guardian_id:k?known.get(k)||created.get(k).id:null}})),people=JSON.stringify([...created.values()]);
   const guard=" AND NOT EXISTS(SELECT 1 FROM incoming i LEFT JOIN classes c ON c.school_id=? AND c.id=i.class_id WHERE c.id IS NULL OR i.concession>c.monthly_fee OR EXISTS(SELECT 1 FROM students st WHERE st.school_id=c.school_id AND (lower(st.admission_no)=lower(i.admission_no) OR (st.class_id=i.class_id AND lower(st.roll)=lower(i.roll))))) AND NOT EXISTS(SELECT 1 FROM classes c WHERE c.school_id=? AND (SELECT COUNT(*) FROM students st WHERE st.school_id=c.school_id AND st.class_id=c.id AND st.status='active')+(SELECT COUNT(*) FROM incoming i WHERE i.class_id=c.id)>c.capacity)";
   ops=[op(incoming+job+guard,payload,...jobArgs,s,session,s,s),
    op(incoming+"INSERT INTO students SELECT id,?,class_id,admission_no,name,guardian,roll,'active',0,admitted FROM incoming WHERE "+present,payload,s,s,id),
+   op("INSERT INTO student_profiles SELECT json_extract(value,'$.id'),?,json_extract(value,'$.date_of_birth'),json_extract(value,'$.gender'),json_extract(value,'$.address'),? FROM json_each(?) WHERE "+present,s,ts,payload,s,id),
+   op("INSERT INTO guardians SELECT json_extract(value,'$.id'),?,json_extract(value,'$.name'),json_extract(value,'$.phone'),NULL,NULL,? FROM json_each(?) WHERE "+present,s,ts,people,s,id),
+   op("INSERT INTO student_guardians SELECT ?,json_extract(value,'$.id'),json_extract(value,'$.guardian_id'),json_extract(value,'$.relation'),1,1 FROM json_each(?) WHERE json_extract(value,'$.guardian_id') IS NOT NULL AND "+present,s,payload,s,id),
    op(incoming+"INSERT INTO control_requests SELECT lower(hex(randomblob(16))),?,'student_concession',id,0,concession,NULL,NULL,'Bulk admission import',?,? FROM incoming WHERE concession>0 AND "+present,payload,s,u.id,ts,s,id),
    op(incoming+"INSERT INTO admin_batch_items SELECT ?,?,id,'admit',NULL,NULL,class_id,roll FROM incoming WHERE "+present,payload,s,id,s,id),audit];
  }else{
