@@ -11,11 +11,22 @@
     "seed:demo": "node src/seed.mjs",
     "test": "node --test tests/*.test.mjs",
     "check": "node --check src/server.mjs && node --check src/admin.mjs && node --check src/academics.mjs && node --check preview/worker.mjs && node --check public/app.js && node --check src/batch-admin.mjs && node --check src/accounts-admin.mjs",
+    "lint": "eslint . --max-warnings 0 --ignore-pattern dist && node worker/check.mjs",
     "preview:local": "node preview/dev.mjs",
     "worker:build": "node worker/build.mjs",
     "worker:test": "node --test worker/tests/*.test.mjs",
+    "backup": "node worker/release.mjs --backup",
     "release:check": "node worker/release.mjs",
     "release": "node worker/release.mjs --apply",
-    "test:all": "npm test && npm run worker:test"
+    "test:all": "npm run lint && npm test && npm run worker:test"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261225.1",
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.79.0",
+    "wrangler": "4.177.0"
   }
 }
