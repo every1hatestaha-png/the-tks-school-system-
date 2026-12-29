@@ -74,6 +74,8 @@ export async function d1BusinessApi({req,db,u,preview=false,credentials=null,syn
   if(finance)return json(finance.status,finance.data);
   const batch=await batchAdminApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now});
   if(batch)return json(batch.status,batch.data);
+  const control=await controlsApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now,credentials});
+  if(control)return json(control.status,control.data);
   const account=await accountsAdminApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now,preview,credentials,synthetic,idleMs});
   if(account)return json(account.status,account.data);
   const institution=await institutionApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now,preview,idleMs});
@@ -91,13 +93,14 @@ export async function d1BusinessApi({req,db,u,preview=false,credentials=null,syn
   const academic=await academicApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now});
   if(academic)return json(academic.status,academic.data);
   if(p==='/api/classes'&&m==='GET'){const [q,a]=classScope(u);const rows=await all(db,'SELECT c.*,(SELECT COUNT(*) FROM students s WHERE s.school_id=c.school_id AND s.class_id=c.id AND s.status=\'active\') AS students FROM classes c WHERE c.school_id=?'+q+' ORDER BY c.grade,c.section',[SCHOOL,...a]);return json(200,u.role==='teacher'||family(u)?rows.map(({monthly_fee,...r})=>r):rows)}
-  if(p==='/api/classes'&&m==='POST'){need(u,'admin');const b=await body(req),id=uuid();await db.batch([stmt(db,'INSERT INTO classes VALUES(?,?,?,?,?,?,?)',[id,SCHOOL,txt(b.grade,'Grade'),txt(b.section,'Section'),txt(b.room,'Room'),integer(b.capacity,'Capacity',1,500),integer(b.monthly_fee,'Fee')]),audit(db,u,'class.created',id)]);return json(201,{id})}
+  if(p==='/api/classes'&&m==='POST'){need(u,'admin');const b=await body(req),id=uuid(),fee=integer(b.monthly_fee,'Fee'),ask=fee?controlRequestOp({id:uuid(),school:SCHOOL,kind:'class_fee',target:id,from:0,to:fee,reason:'Opening tuition for a new section',actor:u.id,at:now()}):null;await db.batch([stmt(db,'INSERT INTO classes VALUES(?,?,?,?,?,?,0)',[id,SCHOOL,txt(b.grade,'Grade'),txt(b.section,'Section'),txt(b.room,'Room'),integer(b.capacity,'Capacity',1,500)]),audit(db,u,'class.created',id),...(ask?[stmt(db,ask.sql,ask.args)]:[])]);return json(201,{id,...(ask?{pending_approval:true}:{})})}
   const classEdit=p.match(/^\/api\/classes\/([^/]+)$/);
   if(classEdit&&m==='PATCH'){
    need(u,'admin');const b=await body(req),c=await klass(db,u,classEdit[1]),fee=integer(b.monthly_fee,'Monthly tuition'),room=txt(b.room,'Room',50),capacity=integer(b.capacity,'Capacity',1,500);
-   const result=await db.batch([stmt(db,"UPDATE classes SET monthly_fee=?,room=?,capacity=? WHERE school_id=? AND id=? AND ?>=(SELECT COUNT(*) FROM students WHERE school_id=? AND class_id=? AND status='active') AND ?>=COALESCE((SELECT MAX(concession) FROM students WHERE school_id=? AND class_id=? AND status='active'),0)",[fee,room,capacity,SCHOOL,c.id,capacity,SCHOOL,c.id,fee,SCHOOL,c.id]),auditIfChanged(db,u,'class.settings_updated',c.id)]);
+   const ask=fee!==c.monthly_fee?controlRequestOp({id:uuid(),school:SCHOOL,kind:'class_fee',target:c.id,from:c.monthly_fee,to:fee,reason:controlReason(b.reason,fail),actor:u.id,at:now()}):null;
+   const result=await db.batch([stmt(db,"UPDATE classes SET room=?,capacity=? WHERE school_id=? AND id=? AND ?>=(SELECT COUNT(*) FROM students WHERE school_id=? AND class_id=? AND status='active') AND ?>=COALESCE((SELECT MAX(concession) FROM students WHERE school_id=? AND class_id=? AND status='active'),0)",[room,capacity,SCHOOL,c.id,capacity,SCHOOL,c.id,fee,SCHOOL,c.id]),auditIfChanged(db,u,'class.settings_updated',c.id),...(ask?[stmt(db,ask.sql,ask.args)]:[])]);
    if(!result[0].meta?.changes)fail(409,'Capacity or fee conflicts with active enrollments or concessions.');
-   return json(200,{ok:true});
+   return json(200,{ok:true,...(ask?{pending_approval:true}:{})});
   }
   // Bounded directory page. Keep the legacy array route for existing batch and profile workflows.
   if(p==='/api/students'&&m==='GET'&&uurl.searchParams.get('paged')==='1'){
@@ -117,9 +120,10 @@ export async function d1BusinessApi({req,db,u,preview=false,credentials=null,syn
   if(studentEdit&&m==='PATCH'){
    need(u,'admin');const b=await body(req),st=await one(db,'SELECT * FROM students WHERE school_id=? AND id=?',[SCHOOL,studentEdit[1]]);if(!st)fail(404,'Student not found.');
    const c=await klass(db,u,st.class_id),name=txt(b.name,'Student name'),guardian=txt(b.guardian,'Guardian'),roll=txt(b.roll,'Roll',20),concession=integer(b.concession,'Concession',0,c.monthly_fee);
-   const result=await db.batch([stmt(db,'UPDATE students SET name=?,guardian=?,roll=?,concession=? WHERE school_id=? AND id=? AND class_id=? AND status=? AND ?<=(SELECT monthly_fee FROM classes WHERE school_id=? AND id=students.class_id)',[name,guardian,roll,concession,SCHOOL,st.id,st.class_id,st.status,concession,SCHOOL]),auditIfChanged(db,u,'student.profile_updated',st.id)]);
+   const ask=concession!==st.concession?controlRequestOp({id:uuid(),school:SCHOOL,kind:'student_concession',target:st.id,from:st.concession,to:concession,reason:controlReason(b.reason,fail),actor:u.id,at:now()}):null;
+   const result=await db.batch([stmt(db,'UPDATE students SET name=?,guardian=?,roll=? WHERE school_id=? AND id=? AND class_id=? AND status=? AND ?<=(SELECT monthly_fee FROM classes WHERE school_id=? AND id=students.class_id)',[name,guardian,roll,SCHOOL,st.id,st.class_id,st.status,concession,SCHOOL]),auditIfChanged(db,u,'student.profile_updated',st.id),...(ask?[stmt(db,ask.sql,ask.args)]:[])]);
    if(!result[0].meta?.changes)fail(409,'Fee settings changed. Reload the record.');
-   return json(200,{ok:true});
+   return json(200,{ok:true,...(ask?{pending_approval:true}:{})});
   }
   if(p==='/api/challans'&&m==='GET')return json(200,await challans(db,u,uurl.searchParams.get('month'),uurl.searchParams.get('class_id'),null,null,uurl.searchParams.get('student_id'),uurl.searchParams));
   if(p==='/api/fees/arrears'&&m==='GET'){need(u,'admin','accountant');const result=await challans(db,u,null,uurl.searchParams.get('class_id'),null,month(uurl.searchParams.get('through')),null,uurl.searchParams);return json(200,Array.isArray(result)?result.filter(c=>c.balance>0):result)}
@@ -161,7 +165,7 @@ export async function d1BusinessApi({req,db,u,preview=false,credentials=null,syn
    const [rows,fees]=await Promise.all([roster,billing]);if(fees)fees.outstanding=fees.billed-fees.paid;
    return json(200,{students:rows.find(r=>r.status==='students').n,attendance:rows.filter(r=>r.status!=='students'),fees,date:d,month:mo});
   }
-  if(p==='/api/audit'&&m==='GET'){need(u,'admin');return json(200,await all(db,'SELECT a.event,a.entity_id,a.created_at,u.name AS actor FROM audit a JOIN users u ON u.id=a.actor_id WHERE a.school_id=? ORDER BY a.created_at DESC LIMIT 100',[SCHOOL]))}
+  if(p==='/api/audit'&&m==='GET'){need(u,'admin');return json(200,await all(db,"SELECT a.event,a.entity_id,a.created_at,u.name AS actor,(SELECT json_group_array(json_object('field',c.field,'from',c.old_value,'to',c.new_value)) FROM audit_changes c WHERE c.audit_id=a.id) AS changes FROM audit a JOIN users u ON u.id=a.actor_id WHERE a.school_id=? ORDER BY a.created_at DESC LIMIT 100",[SCHOOL]).then(rows=>rows.map(r=>({...r,changes:JSON.parse(r.changes)}))))}
   fail(404,'API route not found.');
 
 }

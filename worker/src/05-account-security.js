@@ -3,10 +3,11 @@ export async function accountSecurityApi({db,u,path,method,readBody,fail,uuid,no
  if(!['/api/account/security','/api/account/revoke-other-sessions'].includes(path))return null;
  const t=Date.now(),scope=[u.id,token,t],idleClause=idleMs?' AND EXISTS(SELECT 1 FROM session_activity ia WHERE ia.token_hash=a.token_hash AND ia.last_seen_at>?)':'',ok=data=>({status:200,data});
  if(path==='/api/account/security'&&method==='GET'){
-  const r=await db.one(`SELECT s.expires_at,(SELECT COUNT(*) FROM sessions a WHERE a.user_id=s.user_id AND a.token_hash<>s.token_hash AND a.expires_at>?${idleClause}) AS other_sessions
+  const r=await db.one(`SELECT s.expires_at,(SELECT COUNT(*) FROM sessions a WHERE a.user_id=s.user_id AND a.token_hash<>s.token_hash AND a.expires_at>?${idleClause}) AS other_sessions,
+    EXISTS(SELECT 1 FROM mfa_factors f WHERE f.user_id=a.id AND f.confirmed_at IS NOT NULL) AS mfa,(SELECT COUNT(*) FROM mfa_recovery_codes c WHERE c.user_id=a.id) AS recovery_left
     FROM sessions s JOIN users a ON a.id=s.user_id WHERE s.user_id=? AND s.token_hash=? AND s.expires_at>? AND a.school_id=? AND a.active=1`,[t,...(idleMs?[t-idleMs]:[]),...scope,u.school_id]);
   if(!r)fail(401,'Sign in to continue.');
-  return ok({authentication:'password',mfa_enforced:false,session_expires_at:new Date(r.expires_at).toISOString(),other_sessions:r.other_sessions,password_min_length:minPassword,...(idleMs?{idle_timeout_minutes:idleMs/60000}:{})});
+  return ok({authentication:r.mfa?'password_and_code':'password',mfa_enabled:!!r.mfa,mfa_enforced:mfaRequired(u.role),recovery_codes_left:r.recovery_left,session_expires_at:new Date(r.expires_at).toISOString(),other_sessions:r.other_sessions,password_min_length:minPassword,...(idleMs?{idle_timeout_minutes:idleMs/60000}:{})});
  }
  if(path==='/api/account/revoke-other-sessions'&&method==='POST'){
   const b=await readBody();

@@ -84,7 +84,8 @@ export async function batchAdminApi({db,u,path,method,readBody,fail,uuid,now,par
   const payload=JSON.stringify(rows.map(x=>({...x,id:uuid()})));
   const guard=" AND NOT EXISTS(SELECT 1 FROM incoming i LEFT JOIN classes c ON c.school_id=? AND c.id=i.class_id WHERE c.id IS NULL OR i.concession>c.monthly_fee OR EXISTS(SELECT 1 FROM students st WHERE st.school_id=c.school_id AND (lower(st.admission_no)=lower(i.admission_no) OR (st.class_id=i.class_id AND lower(st.roll)=lower(i.roll))))) AND NOT EXISTS(SELECT 1 FROM classes c WHERE c.school_id=? AND (SELECT COUNT(*) FROM students st WHERE st.school_id=c.school_id AND st.class_id=c.id AND st.status='active')+(SELECT COUNT(*) FROM incoming i WHERE i.class_id=c.id)>c.capacity)";
   ops=[op(incoming+job+guard,payload,...jobArgs,s,session,s,s),
-   op(incoming+"INSERT INTO students SELECT id,?,class_id,admission_no,name,guardian,roll,'active',concession,admitted FROM incoming WHERE "+present,payload,s,s,id),
+   op(incoming+"INSERT INTO students SELECT id,?,class_id,admission_no,name,guardian,roll,'active',0,admitted FROM incoming WHERE "+present,payload,s,s,id),
+   op(incoming+"INSERT INTO control_requests SELECT lower(hex(randomblob(16))),?,'student_concession',id,0,concession,NULL,NULL,'Bulk admission import',?,? FROM incoming WHERE concession>0 AND "+present,payload,s,u.id,ts,s,id),
    op(incoming+"INSERT INTO admin_batch_items SELECT ?,?,id,'admit',NULL,NULL,class_id,roll FROM incoming WHERE "+present,payload,s,id,s,id),audit];
  }else{
   const payload=JSON.stringify(rows),join="final_roster AS (SELECT st.id,COALESCE(p.to_class,st.class_id) AS class_id,COALESCE(p.to_roll,st.roll) AS roll,COALESCE(p.to_status,st.status) AS status FROM students st LEFT JOIN plans p ON st.id=p.id WHERE st.school_id=?) ";

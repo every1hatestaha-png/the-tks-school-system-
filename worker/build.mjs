@@ -18,6 +18,7 @@ export async function build(out=resolve(root,'../dist/worker.mjs')){
   '/style.css':{type:'text/css; charset=utf-8',text:css,version:version(css)},
   '/manifest.webmanifest':{type:'application/manifest+json; charset=utf-8',text:await text('manifest.webmanifest')},
   '/sw.js':{type:'text/javascript; charset=utf-8',text:await text('sw.js')},
+  '/qr.js':{type:'text/javascript; charset=utf-8',text:await text('qr.js')},
   '/icon-192.png':await icon('icon-192.png'),
   '/icon-512.png':await icon('icon-512.png')
  };

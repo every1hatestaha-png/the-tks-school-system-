@@ -23,9 +23,11 @@ export async function adminApi({db,u,path,method,params,readBody,fail,uuid,now,s
   admin();const b=await readBody(),c=await getClass(str(b.class_id,'Class')),id=uuid(),admitted=validDay(b.admitted,'Admission date');
   if(admitted>day)fail(400,'Admission date cannot be in the future.');
   const concession=int(b.concession??0,'Concession',c.monthly_fee),admission=str(b.admission_no,'Admission number',40),name=str(b.name,'Student name'),guardian=str(b.guardian,'Guardian'),roll=str(b.roll,'Roll number',20);
-  const result=await db.batch([op("INSERT INTO students SELECT ?,?,?,?,?,?,?,'active',?,? FROM classes c WHERE c.school_id=? AND c.id=? AND c.monthly_fee>=?"+capacityGuard,id,school,c.id,admission,name,guardian,roll,concession,admitted,school,c.id,concession,school,c.id,id,school,c.id),audit('student.admitted',id)]);
+  const why=concession?controlReason(b.reason,fail):'';
+  // A concession starts only after a second person approves it.
+  const result=await db.batch([op("INSERT INTO students SELECT ?,?,?,?,?,?,?,'active',0,? FROM classes c WHERE c.school_id=? AND c.id=? AND c.monthly_fee>=?"+capacityGuard,id,school,c.id,admission,name,guardian,roll,admitted,school,c.id,concession,school,c.id,id,school,c.id),audit('student.admitted',id),...(concession?[{sql:"INSERT INTO control_requests SELECT ?,?,'student_concession',?,0,?,NULL,NULL,?,?,? WHERE EXISTS(SELECT 1 FROM students WHERE school_id=? AND id=?)",args:[uuid(),school,id,concession,why,u.id,now(),school,id]}]:[])]);
   if(!result[0].changes)fail(409,'Class capacity or tuition changed. Reload and try again.');
-  return ok({id},201);
+  return ok({id,...(concession?{pending_approval:true}:{})},201);
  }
  const movement=path.match(/^\/api\/students\/([^/]+)\/lifecycle$/);
  if(movement){
