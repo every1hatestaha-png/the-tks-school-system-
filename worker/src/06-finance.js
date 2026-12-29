@@ -3,7 +3,7 @@ const ledgerAccounts=[
  ['1000','cash','Cash on hand','Asset'],['1010','bank','Bank','Asset'],['1020','clearing','Receipts clearing','Asset'],
  ['1100','receivable','Fee receivables','Asset'],['1200','other-assets','Other assets','Asset'],['1300','equipment','Equipment','Asset'],
  ['2000','payables','Legacy / other payables','Liability'],['2010','trade-payable','Supplier payables','Liability'],['2020','salary-payable','Salary payables','Liability'],['2030','advances','Student advance liabilities','Liability'],['3000','equity','Opening balances / equity','Equity'],
- ['4000','fee-income','Tuition income','Income'],['4010','concessions','Fee concessions (contra-income)','Income'],['4100','other-income','Other income','Income'],
+ ['4000','fee-income','Fee income','Income'],['4010','concessions','Fee concessions (contra-income)','Income'],['4100','other-income','Other income','Income'],
  ['5000','salary','Staff salaries','Expense'],['5100','rent','Rent','Expense'],['5200','utilities','Utilities','Expense'],
  ['5300','supplies','School supplies','Expense'],['5400','maintenance','Maintenance','Expense'],['5900','other-expense','Other expenses','Expense']
 ].map(([code,key,name,type])=>({code,key,name,type,protected:['receivable','fee-income','concessions','trade-payable','salary-payable','advances'].includes(key)}));
@@ -36,7 +36,8 @@ export async function financeApi({db,u,path,method,params,readBody,fail,uuid,now
    fee AS (SELECT source.*,
     COALESCE((SELECT SUM(CASE WHEN o.kind='supplier_bill' THEN o.amount WHEN o.kind='obligation_debit' THEN o.amount ELSE -o.amount END) FROM finance_operations o LEFT JOIN finance_operations root ON root.school_id=o.school_id AND root.id=o.target_id WHERE o.school_id=? AND o.posted_on<=? AND (o.kind='supplier_bill' OR (o.kind IN('obligation_debit','obligation_pay','obligation_credit') AND root.kind='supplier_bill'))),0) AS supplier_expected,
     COALESCE((SELECT SUM(CASE WHEN o.kind='salary_accrue' THEN o.amount WHEN o.kind='obligation_debit' THEN o.amount ELSE -o.amount END) FROM finance_operations o LEFT JOIN finance_operations root ON root.school_id=o.school_id AND root.id=o.target_id WHERE o.school_id=? AND o.posted_on<=? AND (o.kind='salary_accrue' OR (o.kind IN('obligation_debit','obligation_pay','obligation_credit') AND root.kind='salary_accrue'))),0) AS salary_expected,
-    COALESCE((SELECT SUM(CASE WHEN kind='advance_receive' THEN amount ELSE -amount END) FROM finance_operations WHERE school_id=? AND posted_on<=? AND kind IN('advance_receive','advance_apply','advance_refund')),0) AS advance_expected FROM source),
+    COALESCE((SELECT SUM(CASE WHEN kind='advance_receive' THEN amount ELSE -amount END) FROM finance_operations WHERE school_id=? AND posted_on<=? AND kind IN('advance_receive','advance_apply','advance_refund')),0)
+    +COALESCE((SELECT SUM(CASE WHEN p.paid_on<=z.d THEN p.amount ELSE 0 END-CASE WHEN p.applies=1 AND p.applied_on<=z.d THEN p.amount ELSE 0 END-CASE WHEN p.applies=0 AND p.reversed_on<=z.d THEN p.amount ELSE 0 END) FROM finance_prepaid_receipts p CROSS JOIN (SELECT ? AS d) z WHERE p.school_id=?),0) AS advance_expected FROM source),
    bad AS (SELECT COUNT(DISTINCT challan_id) AS n FROM finance_receipt_balance_violations WHERE school_id=? AND paid_on<=?),
    period AS (SELECT * FROM journal WHERE posted_on>=?), page AS (SELECT * FROM period ORDER BY posted_on DESC,event_id LIMIT ? OFFSET ?)
    SELECT 'account' AS kind,json_object('account',account,'opening',opening,'debit',debit,'credit',credit,'closing',closing) AS payload FROM totals
@@ -47,7 +48,7 @@ export async function financeApi({db,u,path,method,params,readBody,fail,uuid,now
     'difference',source_difference.n,'bad',bad.n,'count',(SELECT COUNT(*) FROM period),
     'closure',(SELECT json_object('closed_through',closed_through,'reason',reason,'created_at',created_at) FROM finance_period_closures WHERE school_id=? ORDER BY closed_through DESC LIMIT 1)
    ) FROM fee CROSS JOIN source CROSS JOIN journal_check jc CROSS JOIN source_difference CROSS JOIN bad
-   UNION ALL SELECT 'journal',json_object('event_id',event_id,'posted_on',posted_on,'kind',kind,'document_no',document_no,'description',description,'debit_account',debit_account,'credit_account',credit_account,'amount',amount,'source_id',source_id,'reversal_no',reversal_no,'reference',external_reference,'actor_id',actor_id,'created_at',created_at,'original_document',original_document) FROM page`,[school,to,from,from,from,school,to,from,from,school,to,school,to,school,to,school,to,from,includeJournal?100:0,offset,school]);
+   UNION ALL SELECT 'journal',json_object('event_id',event_id,'posted_on',posted_on,'kind',kind,'document_no',document_no,'description',description,'debit_account',debit_account,'credit_account',credit_account,'amount',amount,'source_id',source_id,'reversal_no',reversal_no,'reference',external_reference,'actor_id',actor_id,'created_at',created_at,'original_document',original_document) FROM page`,[school,to,from,from,from,school,to,from,from,school,to,school,to,school,to,to,school,school,to,from,includeJournal?100:0,offset,school]);
   const unpack=kind=>result.filter(x=>x.kind===kind).map(x=>JSON.parse(x.payload));
   const by=new Map(unpack('account').map(x=>[x.account,x]));
   const accounts=ledgerAccounts.map(a=>({...a,opening:0,debit:0,credit:0,closing:0,...by.get(a.key)}));

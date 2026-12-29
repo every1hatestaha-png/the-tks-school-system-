@@ -226,3 +226,7 @@ body{line-height:1.55}
 .directory-summary.four-up{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
 .family-card{margin-bottom:18px}
 @media(max-width:520px){.family-card .table th,.family-card .table td{padding-left:6px;padding-right:6px}.family-card .table{min-width:0}}
+.plan-classes{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:4px 12px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0 0 14px;max-height:220px;overflow:auto}.plan-classes[hidden]{display:none}.plan-classes label{display:flex;align-items:center;gap:8px;min-height:36px}.plan-classes input{width:18px;height:18px;flex:none}
+@media(max-width:700px){.fee-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.plan-table td{white-space:normal}.plan-table td:nth-child(3){min-width:130px}.plan-table td:nth-child(6){min-width:170px}
+.plan-table td:nth-child(2),.plan-table td:nth-child(7){white-space:nowrap}

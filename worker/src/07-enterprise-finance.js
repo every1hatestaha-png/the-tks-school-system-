@@ -51,6 +51,7 @@ export async function enterpriseFinanceApi({db,u,path,method,params,readBody,fai
   }else if(workflow==='fee_refund'){
    const receipt=await source('payments',target_id);
    if(posted_on<receipt.paid_on||amount>receipt.amount)fail(400,'Refund date or amount is invalid.');
+   if(await db.one('SELECT 1 FROM challans WHERE school_id=? AND id=? AND month>?',[school,receipt.challan_id,posted_on.slice(0,7)]))fail(409,'This fee was paid before its month. Reverse the full receipt, or refund after the month starts.');
    if(!funds.includes(raw.account))fail(400,'Select the externally used cash or bank account.');account=raw.account;
   }
   return {workflow,target_id,related_id,period,posted_on,amount,account,reference,reason};
