@@ -230,3 +230,4 @@ body{line-height:1.55}
 @media(max-width:700px){.fee-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .plan-table td{white-space:normal}.plan-table td:nth-child(3){min-width:130px}.plan-table td:nth-child(6){min-width:170px}
 .plan-table td:nth-child(2),.plan-table td:nth-child(7){white-space:nowrap}
+.review-stack{display:grid;gap:18px}.review-stack>*{min-width:0}.review-stack td{white-space:normal}.review-stack td:last-child{min-width:150px;overflow-wrap:anywhere}.review-stack .row-actions{flex-wrap:nowrap}

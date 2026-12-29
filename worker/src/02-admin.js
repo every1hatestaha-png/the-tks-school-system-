@@ -88,6 +88,7 @@ export async function adminApi({db,u,path,method,params,readBody,fail,uuid,now,s
    if(seen.has(ent.student_id)||!['Present','Absent','Late','Leave'].includes(ent.status))fail(400,'Invalid or duplicate attendance record.');
    seen.add(ent.student_id);rows.push([school,ent.student_id,d,ent.status,'Manual',u.id,now()]);
   }
+  if(d<attendanceOpenFrom()){const r=await attendanceRequest({db,u,day:d,rows,reason:controlReason(b.reason,m=>fail(400,'Attendance for '+d+' is locked. Give a reason of 3–300 characters so another administrator can review the change.')),fail,uuid,now});return ok(r,201)}
   const ops=[];
   for(let i=0;i<rows.length;i+=12){const chunk=rows.slice(i,i+12);ops.push(op('INSERT INTO attendance VALUES '+chunk.map(()=>'(?,?,?,?,?,?,?)').join(',')+' ON CONFLICT(school_id,student_id,day) DO UPDATE SET status=excluded.status,source=excluded.source,marked_by=excluded.marked_by,updated_at=excluded.updated_at WHERE attendance.status<>excluded.status',...chunk.flat()));}
   await db.batch([...ops,audit('attendance.saved',d)]);return ok({count:rows.length});

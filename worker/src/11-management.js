@@ -34,7 +34,7 @@ export async function managementApi({db,u,path,method,params,fail}){
     COUNT(m.student_id) AS marks,COALESCE(SUM(m.obtained),0) AS earned,COALESCE(SUM(CASE WHEN m.student_id IS NOT NULL THEN sub.total ELSE 0 END),0) AS possible
    FROM scope c JOIN exams e ON e.school_id=? AND e.class_id=c.id AND e.date BETWEEN ? AND ?
    LEFT JOIN exam_subjects sub ON e.published=1 AND sub.school_id=e.school_id AND sub.exam_id=e.id
-   LEFT JOIN marks m ON m.school_id=sub.school_id AND m.subject_id=sub.id
+   LEFT JOIN marks_current m ON m.school_id=sub.school_id AND m.subject_id=sub.id
    GROUP BY c.id
   ) SELECT 'class' AS type,json_object('label',label,'capacity',capacity,'enrolled',enrolled,'assigned',assigned) AS payload FROM roster
   UNION ALL SELECT 'day',json_object('day',day,'marked',marked,'present',present,'late',late,'absent',absent,'leave',leave) FROM days
