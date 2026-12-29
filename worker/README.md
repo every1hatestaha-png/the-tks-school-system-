@@ -1,6 +1,6 @@
-# TKS ERP Worker (release 0.34.0)
+# TKS ERP Worker (release 0.35.0)
 
-This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.34.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
+This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.35.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
 It was recovered on 29 December 2026 from the deployed Cloudflare Worker because Phases 6 to 30 had never been pushed. The recovered build was byte-for-byte identical to that deployment (hash under `previous` in `release.lock.json`).
 
@@ -74,3 +74,15 @@ npm run release         # backup, missing migrations, deploy, live check
 - Backups go to `backups/`, which Git ignores. They hold password hashes and personal data, so store them privately.
 - A raw `wrangler d1 export` file cannot be restored as it is: it inserts rows before the tables and indexes they need. The release script fixes this. For an export made by hand, run `node worker/backup.mjs export.sql restorable.sql`.
 - To restore into a new empty database: `npx wrangler@4 d1 execute <new-name> --remote --file restorable.sql`.
+
+## Release 0.35.0: portal design and faster daily work
+
+No database change. `public/design.css` loads last and holds the look for light and dark. The device setting chooses the appearance; there is no switch inside the app.
+
+- Colours in the older `style.css` get a dark version at build time from `dark.mjs`. Do not write dark rules by hand there. Printed challans and report cards always stay white.
+- Attendance uses one tap per student, "Mark the rest present", and keys P, A, L and V. Marks accept Enter to move down and a paste from Excel. Unsaved work shows in a save bar.
+- Dashboard numbers, chart days and class bars open the records behind them. Table headings sort the rows on screen only, not other pages of a register.
+- Search filters while typing. Ctrl+K also finds students.
+- Menu counts load after someone uses the portal, at most once a minute, and never on a timer. A timer would stop idle sessions from signing out.
+
+The design follows the principles in the `apple-design` skill (MIT). No Apple artwork, fonts or text is included.
