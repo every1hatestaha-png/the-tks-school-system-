@@ -1,6 +1,6 @@
-# TKS ERP Worker (release 0.36.0)
+# TKS ERP Worker (release 0.36.1)
 
-This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.36.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
+This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.36.1 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
 It was recovered on 29 December 2026 from the deployed Cloudflare Worker because Phases 6 to 30 had never been pushed. The recovered build was byte-for-byte identical to that deployment (hash under `previous` in `release.lock.json`).
 
@@ -65,6 +65,7 @@ A school with one administrator can approve what teachers send, but cannot appro
 Sign in once with `npx wrangler@4 login`, then:
 
 ```sh
+npm run backup          # saves a checked backup, changes nothing
 npm run release:check   # checks only, changes nothing
 npm run release         # backup, missing migrations, deploy, live check
 ```
@@ -97,3 +98,22 @@ Tested with 5,000 students, 60,000 challans, 750,000 attendance records and 5,00
 - Closing a month stores its balances in `finance_period_snapshots`. Later finance reports start from there. The nightly check recalculates them from the ledger and reports any difference. Schools that never close a month still get correct reports, but they slow down as history grows.
 - Accounts, the activity log and exams open in pages or by class. A school above 300 students starts attendance from a list of classes. Lists without pages stop at 1,000 records.
 - D1 accepts at most 100 bound values in one statement. Pass longer lists as one JSON value and read them with `json_each`.
+
+## Release 0.36.1: code checks and release from GitHub
+
+Behaviour is the same as 0.36.0. Unused code was removed and a few types were written down.
+
+- Run `npm ci` once, then `npm run lint`. It joins `src/` the way the build does, runs ESLint and the TypeScript checker, and reports the original file and line. It catches unknown names, wrong properties, and database or other async calls without `await`.
+- Database rows have no types yet, so a misspelled column is still found by the tests, not by the checker.
+- GitHub runs these checks and all tests on every push and pull request. Actions are pinned to exact commits. Dependabot proposes updates once a month.
+
+### Turning on the release from GitHub
+
+1. In Cloudflare, create an API token for this account only, with Workers Scripts: Edit and D1: Edit.
+2. In GitHub, open Settings, Environments and create `staging`. Add yourself as a required reviewer, and allow only the `main` branch.
+3. In that environment, add the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+4. In Settings, Secrets and variables, Actions, Variables, add `STAGING_RELEASE` with the value `on`.
+
+After that, every push to `main` that passes the checks waits for your approval and then runs `npm run release`. Without the variable the release job is skipped.
+
+This repository is public, so its logs are public. The release hides record counts and signed links there, checks the backup, and deletes it. The undo is the Cloudflare restore point printed in the log. Run `npm run backup` on your own computer when you want a copy to keep.

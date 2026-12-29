@@ -1,15 +1,18 @@
 // Releases this Worker to staging: checks, backup, missing migrations, deploy, then a live health check.
 //   node worker/release.mjs           checks only, changes nothing
 //   node worker/release.mjs --apply   does the release
+//   node worker/release.mjs --backup  saves a checked backup and stops
 // It is safe to run again: finished steps are skipped. The backup holds private data and is never committed.
+// On GitHub the log is public: record counts and signed links stay out of it, and the backup is checked, then deleted.
 import {spawnSync} from 'node:child_process';
 import {existsSync,mkdirSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {build} from './build.mjs';
 import {readBackup,restorable} from './backup.mjs';
-const root=fileURLToPath(new URL('../',import.meta.url)),apply=process.argv.includes('--apply'),local=process.argv.includes('--local'),where=local?'--local':'--remote',DB='tks-erp-staging',win=process.platform==='win32';
-const stop=m=>{console.error('\nSTOPPED: '+m);process.exit(1)},say=m=>console.log('\n> '+m);
+const root=fileURLToPath(new URL('../',import.meta.url)),apply=process.argv.includes('--apply'),backupOnly=process.argv.includes('--backup'),ci=!!process.env.GITHUB_ACTIONS,local=process.argv.includes('--local'),where=local?'--local':'--remote',DB='tks-erp-staging',win=process.platform==='win32';
+const hide=m=>ci?String(m).replace(/https?:\/\/\S*\?\S*/g,'[link hidden]').replace(/\d+ (?=students|users|challans|payments|marks|attendance|audit)/g,'').replace(/ but the database has \d+/,' but the database differs').replace(/\{[^}]*\}/g,'[counts hidden]'):m;
+const stop=m=>{if(ci)rmSync(join(root,'backups'),{recursive:true,force:true});console.error('\nSTOPPED: '+hide(m));process.exit(1)},say=m=>console.log('\n> '+m);
 function wrangler(args,{show=false}={}){
  const a=['--yes','wrangler@4',...args].map(x=>win&&/[\s"'()*,;|&<>]/.test(x)?'"'+x+'"':x),r=spawnSync('npx',a,{cwd:root,encoding:'utf8',shell:win,maxBuffer:1<<28,stdio:['inherit','pipe',show?'inherit':'pipe'],env:{...process.env,WRANGLER_SEND_METRICS:'false'}});
  if(show)process.stdout.write(r.stdout||'');
@@ -34,7 +37,7 @@ if(query('SELECT COUNT(*) n FROM schools WHERE demo<>1')[0].n)stop('A school her
 const missing=migrations.filter(m=>!have.has(m.mark)),first=migrations.indexOf(missing[0]);
 if(missing.length&&missing.length!==migrations.length-first)stop('Migrations were applied out of order. Do not continue; check the database first.');
 for(const m of migrations)console.log((missing.includes(m)?'to apply  ':'applied   ')+m.name);
-if(!apply){console.log('\nChecks passed. Nothing was changed. Run again with --apply to release.');process.exit(0)}
+if(!apply&&!backupOnly){console.log('\nChecks passed. Nothing was changed. Run again with --apply to release.');process.exit(0)}
 
 say('Saving a backup');
 const backups=join(root,'backups');mkdirSync(backups,{recursive:true});
@@ -44,17 +47,18 @@ const saved=readBackup(readFileSync(raw,'utf8')),live=query('SELECT '+['students
 for(const [t,n] of Object.entries(live))if(saved.counts[t]!==n&&!(t==='audit'&&saved.counts[t]<=n))stop('The backup has '+saved.counts[t]+' '+t+' but the database has '+n+'. Nothing was changed.');
 if(saved.broken)stop('The backup has broken links between records. Nothing was changed.');
 writeFileSync(backup,restorable(saved),{mode:0o600});if(JSON.stringify(readBackup(readFileSync(backup,'utf8')).counts)!==JSON.stringify(saved.counts))stop('The backup could not be read back. Nothing was changed.');rmSync(raw);
-console.log('Backup checked: '+backup+' ('+Object.keys(saved.counts).length+' tables, '+Object.values(saved.counts).reduce((n,x)=>n+x,0)+' rows)');
+if(ci){rmSync(backup);console.log('Backup checked and deleted from this runner.')}else console.log('Backup checked: '+backup+' ('+Object.keys(saved.counts).length+' tables, '+Object.values(saved.counts).reduce((n,x)=>n+x,0)+' rows)');
+if(backupOnly){console.log('\nBackup finished. Nothing was changed. Keep this file private.');process.exit(0)}
 if(!local){const t=JSON.parse(wrangler(['d1','time-travel','info',DB,'--json']).replace(/^[^{]*/,''));if(!t.bookmark)stop('Cloudflare gave no restore point. Nothing was changed.');console.log('Restore point: '+t.bookmark+'\nTo undo the database changes: npx wrangler@4 d1 time-travel restore '+DB+' --bookmark='+t.bookmark)}
 const counts=()=>query('SELECT (SELECT COUNT(*) FROM students) students,(SELECT COUNT(*) FROM users) users,(SELECT COUNT(*) FROM challans) challans,(SELECT COUNT(*) FROM payments) payments,(SELECT COUNT(*) FROM marks) marks,(SELECT COUNT(*) FROM attendance) attendance,(SELECT COUNT(*) FROM finance_journal) journal,(SELECT COALESCE(SUM(amount),0) FROM finance_journal) journal_total')[0],before=counts();
 
 for(const m of missing){say('Applying '+m.name);wrangler(['d1','execute',DB,where,'--yes','--file',join('worker','migrations',m.name)]);if(!query("SELECT name FROM sqlite_master WHERE name='"+m.mark+"'").length)stop(m.name+' did not finish. Use the restore point above before trying again.');console.log('Done.')}
 const after=counts();if(JSON.stringify(before)!==JSON.stringify(after))stop('Record counts changed during the release.\nBefore '+JSON.stringify(before)+'\nAfter  '+JSON.stringify(after));
 if(query('PRAGMA foreign_key_check').length)stop('The database has broken links between records.');
-console.log('Records and ledger totals are unchanged: '+JSON.stringify(after));
+console.log('Records and ledger totals are unchanged'+(ci?'.':': '+JSON.stringify(after)));
 if(local){console.log('\nLocal rehearsal passed. Nothing was deployed.');process.exit(0)}
 
 say('Deploying the Worker');
 const out=wrangler(['deploy'],{show:true}),url=out.match(/https:\/\/[\w.-]+\.workers\.dev/)?.[0];
 if(!url)stop('Deployed, but the address was not printed. Open /health yourself and check the release number.');
-for(let i=0;;i++){let body='';try{const r=await fetch(url+'/health');body=await r.text();if(r.ok&&JSON.parse(body).release===lock.release){console.log('\nLIVE: '+url+' is healthy on release '+lock.release+'.');break}}catch(e){body=String(e.message)}if(i>=20)stop('The new release is not answering at '+url+'/health. Last answer: '+body);await new Promise(r=>setTimeout(r,3000))}
+for(let i=0;;i++){let body;try{const r=await fetch(url+'/health');body=await r.text();if(r.ok&&JSON.parse(body).release===lock.release){console.log('\nLIVE: '+url+' is healthy on release '+lock.release+'.');break}}catch(e){body=String(e.message)}if(i>=20)stop('The new release is not answering at '+url+'/health. Last answer: '+body);await new Promise(r=>setTimeout(r,3000))}
