@@ -4,11 +4,12 @@ import {createHash} from 'node:crypto';
 import {mkdir,readFile,readdir,writeFile} from 'node:fs/promises';
 import {dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {darkFrom} from './dark.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 const text=f=>readFile(resolve(root,'public',f),'utf8');
 const version=s=>createHash('sha256').update(s).digest('hex').slice(0,24);
 export async function build(out=resolve(root,'../dist/worker.mjs')){
- const app=await text('app.js'),css=await text('style.css');
+ const app=await text('app.js'),base=await text('style.css'),css=base+'\n'+darkFrom(base)+'\n'+await text('design.css');
  const html=(await text('index.html')).replace('style.css?v=__VERSION__','style.css?v='+version(css)).replace('app.js?v=__VERSION__','app.js?v='+version(app));
  if(html.includes('__VERSION__'))throw Error('Unresolved asset version in index.html');
  const icon=async f=>({type:'image/png',base64:(await readFile(resolve(root,'public',f))).toString('base64')});
