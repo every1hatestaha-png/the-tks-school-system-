@@ -10,3 +10,6 @@ coverage/
 
 dist/
 .wrangler/
+
+# Database backups hold private data
+backups/

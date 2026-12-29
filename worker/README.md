@@ -59,3 +59,18 @@ After deploying, existing students still have no phone number. Use the "No phone
 - Every student on the class list still needs a mark in every subject. There is no separate "absent from exam" entry yet.
 
 A school with one administrator can approve what teachers send, but cannot approve that administrator's own requests. Add a second administrator first.
+
+## Releasing to staging
+
+Sign in once with `npx wrangler@4 login`, then:
+
+```sh
+npm run release:check   # checks only, changes nothing
+npm run release         # backup, missing migrations, deploy, live check
+```
+
+- The script stops if the build differs from `release.lock.json`, if a school is not marked synthetic, or if record counts change.
+- It prints a Cloudflare restore point before the first change. That is the quickest way to undo database changes: `npx wrangler@4 d1 time-travel restore tks-erp-staging --bookmark=...`. Then run `npx wrangler@4 rollback` for the Worker.
+- Backups go to `backups/`, which Git ignores. They hold password hashes and personal data, so store them privately.
+- A raw `wrangler d1 export` file cannot be restored as it is: it inserts rows before the tables and indexes they need. The release script fixes this. For an export made by hand, run `node worker/backup.mjs export.sql restorable.sql`.
+- To restore into a new empty database: `npx wrangler@4 d1 execute <new-name> --remote --file restorable.sql`.
