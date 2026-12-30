@@ -1,6 +1,6 @@
-# TKS ERP Worker (release 0.36.1)
+# TKS ERP Worker (release 0.37.0)
 
-This folder is the source of the staging Worker. Staging still runs 0.30.0 until 0.36.1 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
+This folder is the source of the staging Worker. Staging runs 0.36.1 until 0.37.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
 It was recovered on 29 December 2026 from the deployed Cloudflare Worker because Phases 6 to 30 had never been pushed. The recovered build was byte-for-byte identical to that deployment (hash under `previous` in `release.lock.json`).
 
@@ -117,3 +117,12 @@ Behaviour is the same as 0.36.0. Unused code was removed and a few types were wr
 After that, every push to `main` that passes the checks waits for your approval and then runs `npm run release`. Without the variable the release job is skipped.
 
 This repository is public, so its logs are public. The release hides record counts and signed links there, checks the backup, and deletes it. The undo is the Cloudflare restore point printed in the log. Run `npm run backup` on your own computer when you want a copy to keep.
+
+## Release 0.37.0: bank statement import
+
+- Finance, Bank reconciliation reads the bank's CSV file in the browser (`public/bank.js`). It finds the heading and columns, accepts common date and amount forms, and follows the running balance row by row. A row that does not add up stops the import. Excel and PDF files are not read; save them as CSV first.
+- One statement covers one month and holds up to 2,000 lines. Without a balance column, the opening and closing balances must be typed and must agree.
+- The ledger holds whole rupees. A line with paisa becomes the change in the rounded balance, so whole-rupee deposits stay exact and the total equals the rounded closing balance. The bank's own amount is kept in the line's reference.
+- "Find matches" proposes a pair only when the amount is equal and nothing else fits: first by transaction or receipt number, then by a date within five days. A person confirms every set. Up to 500 pairs are shown at a time.
+- `finance_bank_match_sets` checks a set once as a whole. `finance_bank_match_open` holds a row only while a checked set is written. The matching and finalization rules are the same as before.
+- One bank line matches one ledger entry. A single deposit that covers several receipts is not split yet.
