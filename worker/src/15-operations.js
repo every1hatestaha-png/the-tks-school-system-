@@ -1,6 +1,6 @@
-// Operational monitoring is restricted to synthetic staging and does not write financial or school records.
-const operationsRelease='0.37.0',operationsHealthCron='*/15 * * * *',operationsFinanceCron='30 21 * * *',operationsManualWindow=15*60*1000,operationsRetention=30*86400000;
-const operationsSchemaNames=['finance_period_closures','auth_rate_limits','finance_journal','attendance_revisions','finance_receipt_historical_cap','exam_publication_complete','finance_approval_requests','finance_bank_status','finance_fee_adjustments','finance_operations','finance_bank_deferred','finance_invoice_payment_events','hr_employment_history','hr_leave_status','hr_attendance_current','hr_departments','comm_message_status','comm_inbox_scope','comm_dispatch_seals','comm_case_access','inv_asset_state','inv_stock_state','inv_bill_capacity','inv_decision_guard','institution_config_versions','institution_config_decisions','institution_config_status','institution_version_guard','institution_decision_guard','auth_write_checks','auth_write_check_session','auth_write_check_discard','finance_source_manifest','finance_close_source_integrity','sessions_user_expiry','finance_operations_posting_date','session_activity','session_activity_last_seen','session_activity_on_insert','session_idle_checks','session_idle_check_expiry','session_idle_check_discard','operations_monitor_runs','operations_monitor_retention','access_control_policy','control_requests','control_decisions','control_apply','control_decision_guard','control_gate_guard','control_student_concession','control_class_fee','control_user_insert','control_user_access','account_activations','mfa_factors','mfa_recovery_codes','audit_changes','audit_link_changes','student_profiles','guardians','student_guardians','user_students','family_user_created','guardian_primary_insert','guardian_renamed','fee_heads','fee_plans','fee_plan_targets','fee_plan_stops','fee_plan_decisions','fee_plan_status','fee_plan_decision_guard','challan_lines','billing_runs','billing_run_guard','finance_prepaid_receipts','academic_requests','academic_attendance_items','academic_decisions','academic_request_status','marks_current','academic_decision_guard','academic_decision_apply','exam_publication_reviewed','attendance_locked_insert','attendance_locked_update','admin_batch_seals','admin_batch_seal_guard','finance_period_snapshots','finance_bank_match_sets','finance_bank_match_open_guard','finance_bank_match_set_apply','finance_period_snapshot_take','challan_bill_day'];
+// Operational monitoring covers only the schools that match this deployment. It does not write financial or school records.
+const operationsRelease='0.38.0',operationsHealthCron='*/15 * * * *',operationsFinanceCron='30 21 * * *',operationsManualWindow=15*60*1000,operationsRetention=30*86400000;
+const operationsSchemaNames=['finance_period_closures','auth_rate_limits','finance_journal','attendance_revisions','finance_receipt_historical_cap','exam_publication_complete','finance_approval_requests','finance_bank_status','finance_fee_adjustments','finance_operations','finance_bank_deferred','finance_invoice_payment_events','hr_employment_history','hr_leave_status','hr_attendance_current','hr_departments','comm_message_status','comm_inbox_scope','comm_dispatch_seals','comm_case_access','inv_asset_state','inv_stock_state','inv_bill_capacity','inv_decision_guard','institution_config_versions','institution_config_decisions','institution_config_status','institution_version_guard','institution_decision_guard','auth_write_checks','auth_write_check_session','auth_write_check_discard','finance_source_manifest','finance_close_source_integrity','sessions_user_expiry','finance_operations_posting_date','session_activity','session_activity_last_seen','session_activity_on_insert','session_idle_checks','session_idle_check_expiry','session_idle_check_discard','operations_monitor_runs','operations_monitor_retention','access_control_policy','control_requests','control_decisions','control_apply','control_decision_guard','control_gate_guard','control_student_concession','control_class_fee','control_user_insert','control_user_access','account_activations','mfa_factors','mfa_recovery_codes','audit_changes','audit_link_changes','student_profiles','guardians','student_guardians','user_students','family_user_created','guardian_primary_insert','guardian_renamed','fee_heads','fee_plans','fee_plan_targets','fee_plan_stops','fee_plan_decisions','fee_plan_status','fee_plan_decision_guard','challan_lines','billing_runs','billing_run_guard','finance_prepaid_receipts','academic_requests','academic_attendance_items','academic_decisions','academic_request_status','marks_current','academic_decision_guard','academic_decision_apply','exam_publication_reviewed','attendance_locked_insert','attendance_locked_update','admin_batch_seals','admin_batch_seal_guard','finance_period_snapshots','deployment_mode','deployment_mode_guard','school_mode_insert','finance_bank_match_sets','finance_bank_match_open_guard','finance_bank_match_set_apply','finance_period_snapshot_take','challan_bill_day'];
 const operationsIssueLabels={
  schema_missing:'Required database schema objects missing',
  secret_missing:'Required authentication configuration unavailable',
@@ -25,7 +25,7 @@ async function operationsAssessment(db,school,kind,{schemaOK,secretOK=true}={}){
  const started=Date.now();let status='pass',issues=[];
  try{
   const sc=await db.one('SELECT demo FROM schools WHERE id=?',[school]);
-  if(sc?.demo!==1){status='failed';issues=['unsupported_environment']}
+  if(sc?.demo!==demoFlag()){status='failed';issues=['unsupported_environment']}
   else if(!(schemaOK??await operationsSchemaCheck(db))){status='failed';issues=['schema_missing']}
   else if(!secretOK){status='failed';issues=['secret_missing']}
   else if(kind==='finance'){
@@ -50,7 +50,8 @@ export async function operationsSweep(db,{cron,scheduledTime,secretOK=true,log=o
  if(![operationsHealthCron,operationsFinanceCron].includes(cron)||!Number.isSafeInteger(scheduledTime)||scheduledTime<0)throw Error('Unknown monitor schedule.');
  const kind=cron===operationsHealthCron?'service':'finance',slot=kind==='service'?Math.floor(scheduledTime/operationsManualWindow)*operationsManualWindow:scheduledTime;
  // Do not silently omit tenants if the staging environment exceeds the accepted scope.
- const schools=await db.all('SELECT id FROM schools WHERE demo=1 ORDER BY id LIMIT 51',[]);
+ const schools=await db.all('SELECT id FROM schools WHERE demo=? ORDER BY id LIMIT 51',[demoFlag()]);
+ if(productionMode&&!schools.length)return {kind,schools:0,pass:0,attention:0,failed:0};
  if(schools.length>50||!schools.length)throw Error('Synthetic monitoring scope unavailable.');
  let schemaOK=false;try{schemaOK=await operationsSchemaCheck(db)}catch{}
  let pass=0,attention=0,failed=0;
@@ -60,13 +61,13 @@ export async function operationsSweep(db,{cron,scheduledTime,secretOK=true,log=o
   if(assessment.status==='pass')pass++;else if(assessment.status==='attention')attention++;else failed++;
  }
  // Deterministic retention for expired/revoked staging sessions and obsolete
- // throttling buckets. Never touch a non-demo school's sessions. No real data.
+ // throttling buckets. Only schools that match this deployment are touched.
  if(kind==='service'&&schemaOK&&secretOK){
   const t=Date.now();
   await db.batch([
-   {sql:`DELETE FROM sessions WHERE user_id IN(SELECT u.id FROM users u JOIN schools s ON s.id=u.school_id WHERE s.demo=1)
-    AND (expires_at<=? OR NOT EXISTS(SELECT 1 FROM session_activity a WHERE a.token_hash=sessions.token_hash AND a.last_seen_at>?) OR EXISTS(SELECT 1 FROM users u WHERE u.id=sessions.user_id AND u.active=0))`,args:[t,t-1800000]},
-   {sql:'DELETE FROM auth_rate_limits WHERE window_start<? AND NOT EXISTS(SELECT 1 FROM schools WHERE demo<>1)',args:[t-86400000]}
+   {sql:`DELETE FROM sessions WHERE user_id IN(SELECT u.id FROM users u JOIN schools s ON s.id=u.school_id WHERE s.demo=?)
+    AND (expires_at<=? OR NOT EXISTS(SELECT 1 FROM session_activity a WHERE a.token_hash=sessions.token_hash AND a.last_seen_at>?) OR EXISTS(SELECT 1 FROM users u WHERE u.id=sessions.user_id AND u.active=0))`,args:[demoFlag(),t,t-1800000]},
+   {sql:'DELETE FROM auth_rate_limits WHERE window_start<? AND NOT EXISTS(SELECT 1 FROM schools WHERE demo<>?)',args:[t-86400000,demoFlag()]}
   ]);
  }
  // Bounded telemetry retention, never delete financial records or access audits.
@@ -92,7 +93,7 @@ async function operationsStatus(db,s,at=Date.now()){
 }
 async function operationsManual(db,s,at=Date.now()){
  const slot=Math.floor(at/operationsManualWindow)*operationsManualWindow;
- const sc=await db.one('SELECT demo FROM schools WHERE id=?',[s]);if(sc?.demo!==1)return null;
+ const sc=await db.one('SELECT demo FROM schools WHERE id=?',[s]);if(sc?.demo!==demoFlag())return null;
  const existing=await db.one("SELECT COUNT(*) n FROM operations_monitor_runs WHERE school_id=? AND source='manual' AND slot_at=?",[s,slot]);
  if(existing.n)return {replayed:true,...await operationsStatus(db,s)};
  const service=await operationsAssessment(db,s,'service'),finance=await operationsAssessment(db,s,'finance',{schemaOK:service.status==='pass'});

@@ -20,7 +20,7 @@ export async function institutionApi({db,u,path,method,params,readBody,fail,uuid
  if(path==='/api/institution/operations-run'){
   if(method!=='POST')fail(405,'A manual check requires POST.');if([...params.keys()].length)fail(400,'The check only supports the current authenticated school.');
   const b=await readBody();if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length)fail(400,'No check parameters are accepted.');
-  const report=await operationsManual(db,s);if(!report)fail(403,'Only synthetic staging is authorized.');return ok(report);
+  const report=await operationsManual(db,s);if(!report)fail(403,'This school does not match this deployment.');return ok(report);
  }
  if(path==='/api/institution/cutover-evidence'){if(method!=='GET')fail(405,'Cutover evidence is read-only.');if([...params.keys()].length)fail(400,'Evidence only supports the current authenticated school and current cut-off.');return ok(await cutoverEvidence(db,s));}
  if(path==='/api/institution/readiness'){if(method!=='GET')fail(405,'Readiness is read-only.');if([...params.keys()].length)fail(400,'Readiness only supports the current authenticated school.');return ok(await institutionReadiness(db,s));}

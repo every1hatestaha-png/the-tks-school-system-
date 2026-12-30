@@ -20,6 +20,7 @@ export async function accountsAdminApi({db,u,path,method,readBody,params,fail,uu
   if(!roles.includes(role))fail(400,'Choose a valid role.');
   if(!name||name.length>120||!email||email.length>200||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail(400,'A name and valid email are required.');
   if((preview||synthetic)&&!/@(?:preview|demo)\.invalid$/.test(email))fail(400,'Private staging accepts fictional @preview.invalid or @demo.invalid addresses only.');
+  if(!preview&&!synthetic&&!realEmail(email))fail(400,'Enter an email address that belongs to this person.');
   const family=['student','parent'].includes(role),children=role==='parent'?await familyChildIds(db,s,b.student_ids??[b.student_id||''],fail):null,studentId=children?children[0]:family?b.student_id:null;
   if(family&&!await db.one('SELECT id FROM students WHERE school_id=? AND id=?',[s,studentId||'']))fail(404,'Select a student from this school.');
   const id=uuid(),temporary=credentials?credentials.generate():null,hash=credentials?await credentials.hash(temporary):'preview-disabled';

@@ -95,7 +95,7 @@ async function institutionReadiness(db,s){
  ];
  const external=[...institutionReferences.map(([key,label])=>({key,label,reference_recorded:!!p.references?.[key]})),
  ...[['opening','Approved opening trial balance and independent subledgers'],['migration','Authorized migration and source-to-target reconciliation'],['security','Independent privacy and security assessment'],['capacity','School-approved capacity and peak-load acceptance'],['cutover','Written production cutover authorization']].map(([key,label])=>({key,label,reference_recorded:false}))].map(g=>({...g,verified:false,status:'external_review_required'}));
- return {as_of:new Date().toISOString(),academic_session:r.session,environment:r.demo?'synthetic staging':'not authorized',launch_authorized:false,checks,external,
+ return {as_of:new Date().toISOString(),academic_session:r.session,environment:r.demo?'synthetic staging':'production',launch_authorized:false,checks,external,
  counts:{classes:r.classes,students:r.students,staff:r.staff,source_events:r.source_count,journal_events:r.journal_count,source_volume:r.source_volume,journal_volume:r.journal_volume},
  balances:[['Fee receivables',r.expected_receivable,r.actual_receivable,r.invoices],['Salary payable',r.expected_salary,r.actual_salary,r.payroll_records],['Supplier payable',r.expected_supplier,r.actual_supplier,r.supplier_records],['Student advances',r.expected_advances,r.actual_advances,r.advance_records]]};
 }
