@@ -28,6 +28,7 @@ export function bankSuggestions(lines,events){
 }
 export async function enterpriseFinanceApi({db,u,path,method,params,readBody,fail,uuid,now,strictFinance=false}){
  if(!path.startsWith('/api/finance/'))return null;
+ if(path==='/api/finance/cash'||path.startsWith('/api/finance/cash/'))return cashApi({db,u,path,method,params,readBody,fail,uuid,now});
  if(!['admin','accountant'].includes(u.role))fail(403,'Finance access is not available.');
  const school=u.school_id,admin=u.role==='admin',ok=(data,status=200)=>({status,data}),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Karachi'});
  const policy=await db.one('SELECT school_id FROM finance_control_policy WHERE school_id=?',[school]),controlled=!!policy||strictFinance;

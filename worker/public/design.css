@@ -168,3 +168,16 @@ body:has(.savebar:not([hidden])) #toast{bottom:100px}#toast.show{opacity:1;visib
 @media(prefers-reduced-transparency:reduce){.sidebar,.topbar,.tabbar,.savebar{background:var(--cell);-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media(prefers-contrast:more){:root{--muted:var(--ink);--line:var(--edge);--glass:var(--cell)}.fee-tab.selected,.mark-btn[aria-checked=true]{outline:2px solid currentColor;outline-offset:-2px}}
 @media print{.tabbar,.savebar{display:none!important}}
+
+/* School logo: always on white, because the artwork has a white ground. */
+img.logo-mark,.login-brand img.logo-mark{background:#fff;object-fit:contain;padding:3px;width:52px;height:50px;flex:0 0 52px;border-radius:10px}
+.login-brand img.logo-mark{width:92px;height:88px;flex-basis:92px;border-radius:14px;padding:5px}
+.doc-head{align-items:flex-start;gap:12px}.doc-logo{width:62px;height:auto;flex:none}.doc-title{flex:1;min-width:0}
+.print-sheet .doc-logo{width:54px}
+
+/* Daily cash */
+.cash-card+.cash-card{margin-top:18px}@media(min-width:1100px){.cash-summary{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.cash-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px 22px;margin:14px 0}
+.cash-row{display:grid;grid-template-columns:1fr 84px 92px;align-items:center;gap:10px;font-weight:600}.cash-row input{min-height:42px;padding:8px 10px;text-align:right;border:1px solid var(--edge);border-radius:var(--r-s,10px);background:var(--cell);color:var(--ink)}.cash-row output{text-align:right;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
+.cash-result{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:13px 16px;margin:0 0 14px;border-radius:14px;background:var(--fill);border-left:4px solid var(--green)}.cash-result strong{font-size:1.15rem;color:var(--ink)}.cash-result span:not(.pill){color:var(--muted)}.cash-result.cash-off{border-left-color:var(--amber)}
+.doc-sign{display:flex;justify-content:space-between;gap:40px;margin-top:46px}.doc-sign span{flex:1;border-top:1px solid currentColor;padding-top:6px;font-size:.8rem}
