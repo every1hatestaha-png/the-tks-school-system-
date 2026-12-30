@@ -1,4 +1,4 @@
-# TKS ERP Worker (release 0.38.0)
+# TKS ERP Worker (release 0.39.0)
 
 This folder is the source of the staging and production Workers. Staging runs this release. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
@@ -144,3 +144,13 @@ This repository is public, so its logs are public. The release hides record coun
 6. Open the new address, enter the setup code, and create the school. Then delete the `SETUP_CODE` secret.
 
 A push never releases production. `npm run backup -- --production` saves a checked backup on your own computer.
+
+## Release 0.39.0: daily cash and the school logo
+
+- Finance, Daily cash shows the cash at the start of the day, what came in and went out, and what should be in hand. The accountant enters how many of each note there are. A difference needs a note.
+- Another administrator confirms or rejects the count, and writes what was decided when the cash did not match. The person who counted cannot confirm. Counts and decisions cannot be edited or deleted.
+- The expected amount is the ledger's cash balance through that day. The database recalculates it when the count is saved, so a receipt recorded during counting stops the save.
+- Days are counted in order, one accepted count per day. Days with cash movement and no count are listed, starting from the first count.
+- A cash entry that is dated on a counted day but recorded afterwards is not blocked. It is shown as "Changed later" on that count.
+- A confirmed difference does not change the ledger. "Record the difference" opens a prepared voucher that needs approval like any other.
+- The Knowledge School logo (`public/logo.png`, supplied by the client) is on the sign-in pages, the menu, the app icon and every printed document.
