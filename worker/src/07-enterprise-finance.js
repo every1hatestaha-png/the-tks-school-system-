@@ -1,5 +1,31 @@
 // Maker/checker finance controls. Approved financial events are posted atomically
 // by database triggers; approval records cannot be edited or deleted.
+const BANK_LINES=2000,bankDays=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/864e5;
+const bankOpenItems=async(db,school,s)=>{
+ const [lines,events,refs]=await Promise.all([
+  db.all('SELECT l.id,l.entry_on,l.amount,l.reference FROM finance_bank_lines l LEFT JOIN finance_bank_matches m ON m.school_id=l.school_id AND m.line_id=l.id WHERE l.school_id=? AND l.statement_id=? AND m.line_id IS NULL ORDER BY l.entry_on,l.rowid',[school,s.id]),
+  db.all(`WITH used AS MATERIALIZED(SELECT m.event_id FROM finance_bank_matches m JOIN finance_bank_lines l ON l.school_id=m.school_id AND l.id=m.line_id WHERE l.school_id=? AND l.statement_id=? UNION ALL SELECT event_id FROM finance_bank_deferred WHERE school_id=? AND statement_id=?)
+   SELECT b.event_id,b.posted_on,b.document_no,b.description,b.amount FROM finance_bank_eligible b LEFT JOIN used ON used.event_id=b.event_id WHERE b.school_id=? AND b.statement_id=? AND used.event_id IS NULL ORDER BY b.posted_on,b.event_id`,[school,s.id,school,s.id,school,s.id]),
+  db.all("SELECT event_id,external_reference FROM finance_journal WHERE school_id=? AND posted_on<=? AND (debit_account='bank' OR credit_account='bank') AND external_reference<>''",[school,s.month+'-31'])]);
+ const known=new Map(refs.map(r=>[r.event_id,r.external_reference]));
+ return {lines,events:events.map(e=>({...e,reference:known.get(e.event_id)||''}))};
+};
+// Words that can identify a transaction: at least five characters and containing a digit, compared without punctuation.
+const bankTokens=v=>{const up=String(v||'').toUpperCase(),parts=up.match(/[A-Z0-9]+(?:[-/._][A-Z0-9]+)*/g)||[],out=new Set();for(const p of parts)for(const t of [p.replace(/[^A-Z0-9]/g,''),...p.split(/[^A-Z0-9]/)])if(t.length>=5&&/\d/.test(t))out.add(t);return out};
+// Proposes a pair only when the amount is equal and no other line or entry fits as well. A person confirms every proposal.
+export function bankSuggestions(lines,events){
+ const found=[],usedLine=new Set(),usedEvent=new Set();
+ const round=(fits,reason)=>{const byLine=new Map(),byEvent=new Map();
+  for(const [l,e] of fits){(byLine.get(l)??byLine.set(l,new Set()).get(l)).add(e);(byEvent.get(e)??byEvent.set(e,new Set()).get(e)).add(l)}
+  for(const [l,es] of byLine){const [e]=es;if(es.size!==1||byEvent.get(e).size!==1)continue;usedLine.add(l);usedEvent.add(e);found.push({line_id:l.id,entry_on:l.entry_on,line_reference:l.reference,amount:l.amount,event_id:e.event_id,posted_on:e.posted_on,document_no:e.document_no,description:e.description,reason})}};
+ const index=new Map();for(const e of events)for(const t of new Set([...bankTokens(e.reference),...bankTokens(e.document_no)])){const k=e.amount+':'+t;(index.get(k)??index.set(k,[]).get(k)).push(e)}
+ // A piece shared by several entries, such as the year in a receipt number, does not identify any of them.
+ for(const [k,es] of index)if(es.length>1)index.delete(k);
+ round(lines.flatMap(l=>[...bankTokens(l.reference)].flatMap(t=>(index.get(l.amount+':'+t)||[]).map(e=>[l,e]))),'reference');
+ const sums=new Map();for(const e of events)if(!usedEvent.has(e))(sums.get(e.amount)??sums.set(e.amount,[]).get(e.amount)).push(e);
+ round(lines.filter(l=>!usedLine.has(l)).flatMap(l=>(sums.get(l.amount)||[]).filter(e=>bankDays(e.posted_on,l.entry_on)<=5).map(e=>[l,e])),'date');
+ return found;
+}
 export async function enterpriseFinanceApi({db,u,path,method,params,readBody,fail,uuid,now,strictFinance=false}){
  if(!path.startsWith('/api/finance/'))return null;
  if(!['admin','accountant'].includes(u.role))fail(403,'Finance access is not available.');
@@ -147,20 +173,47 @@ export async function enterpriseFinanceApi({db,u,path,method,params,readBody,fai
   return ok(await db.all('SELECT * FROM finance_fee_adjustments WHERE school_id=? AND challan_id=? ORDER BY posted_on,created_at',[school,id]));
  }
  if(path==='/api/finance/bank'&&method==='GET'){
-  const m=month(params.get('month')),statements=await db.all('SELECT * FROM finance_bank_status WHERE school_id=? AND month=? ORDER BY created_at DESC LIMIT 20',[school,m]),
-  statement=statements.find(x=>x.status!=='void')||null,book=statement?await db.all('SELECT * FROM finance_bank_eligible WHERE school_id=? AND statement_id=? ORDER BY posted_on,event_id LIMIT 501',[school,statement.id]):await db.all('SELECT * FROM finance_bank_book WHERE school_id=? AND substr(posted_on,1,7)=? ORDER BY posted_on,event_id LIMIT 501',[school,m]);
-  const lines=statement?await db.all('SELECT l.*,m.event_id FROM finance_bank_lines l LEFT JOIN finance_bank_matches m ON m.school_id=l.school_id AND m.line_id=l.id WHERE l.school_id=? AND l.statement_id=? ORDER BY l.entry_on,l.id',[school,statement.id]):[];
-  const opening=await db.one('SELECT COALESCE(SUM(amount),0) AS amount FROM finance_bank_book WHERE school_id=? AND posted_on<?',[school,m+'-01']);
-  const deferred=statement?await db.all('SELECT * FROM finance_bank_deferred WHERE school_id=? AND statement_id=? ORDER BY created_at',[school,statement.id]):[];
-  return ok({month:m,statements,statement,lines,deferred,book:book.slice(0,500),book_truncated:book.length>500,book_opening:opening.amount});
+  const m=month(params.get('month')),page=100,offset=k=>{const v=params.get(k)||'0';if(!/^\d{1,5}$/.test(v))fail(400,'Choose a valid page.');return Number(v)},show=k=>{const v=params.get(k)||'all';if(!['all','open'].includes(v))fail(400,'Choose a valid list.');return v==='open'};
+  const lineOffset=offset('line_offset'),bookOffset=offset('book_offset'),openLines=show('lines'),openBook=show('book');
+  const statements=await db.all('SELECT * FROM finance_bank_status WHERE school_id=? AND month=? ORDER BY created_at DESC LIMIT 20',[school,m]),statement=statements.find(x=>x.status!=='void')||null;
+  // Every ledger entry carries its state, so the page never has to work it out from a partial list.
+  const [lines,book,opening]=await Promise.all([
+   statement?db.all('SELECT l.*,m.event_id,COUNT(*) OVER() AS rows_total FROM finance_bank_lines l LEFT JOIN finance_bank_matches m ON m.school_id=l.school_id AND m.line_id=l.id WHERE l.school_id=? AND l.statement_id=?'+(openLines?' AND m.event_id IS NULL':'')+' ORDER BY l.entry_on,l.rowid LIMIT ? OFFSET ?',[school,statement.id,page,lineOffset]):[],
+   statement?db.all(`WITH used AS MATERIALIZED(SELECT m.event_id FROM finance_bank_matches m JOIN finance_bank_lines l ON l.school_id=m.school_id AND l.id=m.line_id WHERE l.school_id=? AND l.statement_id=?)
+    SELECT b.*,used.event_id IS NOT NULL AS matched,d.reason AS deferred_reason,COUNT(*) OVER() AS rows_total FROM finance_bank_eligible b LEFT JOIN used ON used.event_id=b.event_id LEFT JOIN finance_bank_deferred d ON d.school_id=b.school_id AND d.statement_id=b.statement_id AND d.event_id=b.event_id
+    WHERE b.school_id=? AND b.statement_id=?`+(openBook?' AND used.event_id IS NULL AND d.event_id IS NULL':'')+' ORDER BY b.posted_on,b.event_id LIMIT ? OFFSET ?',[school,statement.id,school,statement.id,page,bookOffset])
+    :db.all("SELECT *,0 AS matched,NULL AS deferred_reason,COUNT(*) OVER() AS rows_total FROM finance_bank_book WHERE school_id=? AND posted_on BETWEEN ? AND ? ORDER BY posted_on,event_id LIMIT ? OFFSET ?",[school,m+'-01',m+'-31',page,bookOffset]),
+   db.one('SELECT COALESCE(SUM(amount),0) AS amount FROM finance_bank_book WHERE school_id=? AND posted_on<?',[school,m+'-01'])]);
+  const strip=rows=>rows.map(({rows_total,...r})=>r);
+  return ok({month:m,statements,statement,lines:strip(lines),line_total:lines[0]?.rows_total||0,line_offset:lineOffset,book:strip(book),book_total:book[0]?.rows_total||0,book_offset:bookOffset,page_size:page,book_opening:opening.amount});
  }
  if(path==='/api/finance/bank'&&method==='POST'){
   const b=await readBody(),m=month(b.month),id=key(b.request_id),opening=amt(b.opening,true,true),closing=amt(b.closing,true,true),reference=text(b.reference,'Statement reference',3,120);
-  if(!Array.isArray(b.lines)||b.lines.length>50)fail(400,'Provide up to 50 statement entries.');
-  const lines=b.lines.map(l=>{if(!l||typeof l!=='object')fail(400,'Invalid statement line.');const on=date(l.entry_on);if(!on.startsWith(m+'-'))fail(400,'All lines must belong to the statement month.');return {on,amount:amt(l.amount,true),reference:text(l.reference,'Line reference',1,120)}});
+  if(!Array.isArray(b.lines)||b.lines.length>BANK_LINES)fail(400,'One statement can hold up to '+BANK_LINES.toLocaleString('en')+' lines.');
+  const lines=b.lines.map((l,i)=>{if(!l||typeof l!=='object')fail(400,'Invalid statement line.');const n='Line '+(i+1)+': ',on=date(l.entry_on,n+'date');if(!on.startsWith(m+'-'))fail(400,n+'the date is outside the statement month.');return {on,amount:amt(l.amount,true),reference:text(l.reference,n+'reference',1,200)}});
   if(opening+lines.reduce((sum,l)=>sum+l.amount,0)!==closing)fail(400,'Opening plus statement movement must equal closing balance.');
-  await db.batch([{sql:'INSERT INTO finance_bank_statements VALUES(?,?,?,?,?,?,?,?)',args:[id,school,m,opening,closing,reference,u.id,now()]},...lines.map(l=>({sql:'INSERT INTO finance_bank_lines VALUES(?,?,?,?,?,?)',args:[uuid(),school,id,l.on,l.amount,l.reference]})),audit('finance.bank_statement_created',id)]);
-  return ok({id},201);
+  const old=await db.one('SELECT s.*,(SELECT COUNT(*) FROM finance_bank_lines l WHERE l.school_id=s.school_id AND l.statement_id=s.id) AS n FROM finance_bank_statements s WHERE s.id=?',[id]);
+  if(old){if(old.school_id===school&&old.created_by===u.id&&old.month===m&&old.opening===opening&&old.closing===closing&&old.reference===reference&&old.n===lines.length)return ok({id,replayed:true});fail(409,'Request identifier was used for different details.')}
+  if(await db.one("SELECT 1 FROM finance_bank_status WHERE school_id=? AND month=? AND status<>'void'",[school,m]))fail(409,'This month already has a bank statement. An administrator can void the draft first.');
+  await db.batch([{sql:'INSERT INTO finance_bank_statements VALUES(?,?,?,?,?,?,?,?)',args:[id,school,m,opening,closing,reference,u.id,now()]},
+   ...(lines.length?[{sql:"INSERT INTO finance_bank_lines SELECT json_extract(value,'$.id'),?,?,json_extract(value,'$.on'),json_extract(value,'$.amount'),json_extract(value,'$.reference') FROM json_each(?) ORDER BY key",args:[school,id,JSON.stringify(lines.map(l=>({id:uuid(),...l})))]}]:[]),audit('finance.bank_statement_created',id)]);
+  return ok({id,lines:lines.length},201);
+ }
+ const suggest=path.match(/^\/api\/finance\/bank\/([^/]+)\/suggestions$/);
+ if(suggest&&method==='GET'){
+  const s=await source('finance_bank_statements',suggest[1]),only=params.get('line_id')||'',{lines,events}=await bankOpenItems(db,school,s);
+  if(only){const line=lines.find(l=>l.id===only);if(!line)fail(404,'This line is already matched.');const fits=events.filter(e=>e.amount===line.amount).sort((a,b)=>bankDays(a.posted_on,line.entry_on)-bankDays(b.posted_on,line.entry_on));return ok({line,candidates:fits.slice(0,200),total:fits.length})}
+  const pairs=bankSuggestions(lines,events);
+  return ok({suggestions:pairs,open_lines:lines.length,open_entries:events.length,remaining:lines.length-pairs.length});
+ }
+ const many=path.match(/^\/api\/finance\/bank\/([^/]+)\/matches$/);
+ if(many&&method==='POST'){
+  const s=await source('finance_bank_statements',many[1]),b=await readBody(),id=key(b.request_id);
+  if(!Array.isArray(b.pairs)||!b.pairs.length||b.pairs.length>BANK_LINES)fail(400,'Choose at least one match.');
+  const pairs=JSON.stringify(b.pairs.map(p=>({line_id:text(p?.line_id,'Statement line',1,100),event_id:text(p?.event_id,'Journal event',1,250)}))),old=await db.one('SELECT * FROM finance_bank_match_sets WHERE id=?',[id]);
+  if(old){if(old.school_id===school&&old.statement_id===s.id&&old.pairs===pairs&&old.matched_by===u.id)return ok({matched:b.pairs.length,replayed:true});fail(409,'Request identifier was used for different details.')}
+  await db.batch([{sql:'INSERT INTO finance_bank_match_sets VALUES(?,?,?,?,?,?)',args:[id,school,s.id,pairs,u.id,now()]},audit('finance.bank_lines_matched',id)]);
+  return ok({matched:b.pairs.length},201);
  }
  const match=path.match(/^\/api\/finance\/bank\/([^/]+)\/match$/);
  if(match&&method==='POST'){
