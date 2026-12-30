@@ -3,6 +3,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      production:
+        description: Release to the real school instead of staging
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -28,7 +33,7 @@ jobs:
   # Off until the repository variable STAGING_RELEASE is set to "on". See worker/README.md.
   release-staging:
     needs: checks
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.STAGING_RELEASE == 'on'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.STAGING_RELEASE == 'on' && inputs.production != true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: staging
@@ -47,3 +52,28 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # Real records. Started only by hand, never by a push, and only after approval in the "production" environment.
+  release-production:
+    needs: checks
+    if: github.event_name == 'workflow_dispatch' && inputs.production == true && github.ref == 'refs/heads/main' && vars.PRODUCTION_RELEASE == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: release-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run release:production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AUTH_PEPPER: ${{ secrets.AUTH_PEPPER }}
+          SETUP_CODE: ${{ secrets.SETUP_CODE }}

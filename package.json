@@ -18,7 +18,8 @@
     "backup": "node worker/release.mjs --backup",
     "release:check": "node worker/release.mjs",
     "release": "node worker/release.mjs --apply",
-    "test:all": "npm run lint && npm test && npm run worker:test"
+    "test:all": "npm run lint && npm test && npm run worker:test",
+    "release:production": "node worker/release.mjs --apply --production"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261225.1",

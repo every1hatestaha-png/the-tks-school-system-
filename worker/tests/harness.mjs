@@ -11,7 +11,7 @@ export const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Karachi
 const migrations=readdirSync(new URL('../migrations/',import.meta.url)).filter(f=>/^\d{4}_.*\.sql$/.test(f)).sort();
 export const migrate=(db,from=1,to=migrations.length)=>{for(const f of migrations.slice(from-1,to))db.exec(readFileSync(new URL('../migrations/'+f,import.meta.url),'utf8'));return db};
 export function emptyDatabase(to){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');return migrate(db,1,to)}
-function d1(db){
+export function d1(db){
  const exec=(sql,p)=>{const s=db.prepare(sql);if(s.columns().length){const results=s.all(...p);return {results,meta:{changes:Number(db.prepare('SELECT changes() c').get().c)}}}return {results:[],meta:{changes:Number(s.run(...p).changes)}}};
  const make=(sql,p=[])=>({bind:(...a)=>make(sql,a),all:async()=>exec(sql,p),run:async()=>exec(sql,p),first:async()=>db.prepare(sql).get(...p)??null});
  return {prepare:sql=>make(sql),async batch(list){db.exec('BEGIN');try{const out=[];for(const s of list)out.push(await s.all());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};

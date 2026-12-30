@@ -1,5 +1,5 @@
 {
- // Staging only. AUTH_PEPPER is a Worker secret in Cloudflare and must never be written here.
+ // The top level is staging. AUTH_PEPPER and SETUP_CODE are Worker secrets in Cloudflare and must never be written here.
  "name": "tks-erp-staging",
  "main": "dist/worker.mjs",
  "no_bundle": true,
@@ -12,6 +12,17 @@
   // No migrations_dir on purpose: the baseline is for empty databases, not this one.
   { "binding": "DB", "database_name": "tks-erp-staging", "database_id": "613126a0-b5fd-4366-ae4f-d9f44625dad6" }
  ],
+ // Real records. Separate Worker, database and secrets; deployed only with "npm run release:production".
+ "env": {
+  "production": {
+   "name": "tks-erp-production",
+   "vars": { "SCHOOL_MODE": "production" },
+   "d1_databases": [
+    // Replace the zeros after creating the database. The release refuses to run before that.
+    { "binding": "DB", "database_name": "tks-erp-production", "database_id": "00000000-0000-0000-0000-000000000000" }
+   ]
+  }
+ },
  "observability": {
   "enabled": true,
   "head_sampling_rate": 1,

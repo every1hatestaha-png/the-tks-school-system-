@@ -1,6 +1,6 @@
-# TKS ERP Worker (release 0.37.0)
+# TKS ERP Worker (release 0.38.0)
 
-This folder is the source of the staging Worker. Staging runs this release. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
+This folder is the source of the staging and production Workers. Staging runs this release. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
 It was recovered on 29 December 2026 from the deployed Cloudflare Worker because Phases 6 to 30 had never been pushed. The recovered build was byte-for-byte identical to that deployment (hash under `previous` in `release.lock.json`).
 
@@ -126,3 +126,21 @@ This repository is public, so its logs are public. The release hides record coun
 - "Find matches" proposes a pair only when the amount is equal and nothing else fits: first by transaction or receipt number, then by a date within five days. A person confirms every set. Up to 500 pairs are shown at a time.
 - `finance_bank_match_sets` checks a set once as a whole. `finance_bank_match_open` holds a row only while a checked set is written. The matching and finalization rules are the same as before.
 - One bank line matches one ledger entry. A single deposit that covers several receipts is not split yet.
+
+## Release 0.38.0: production mode
+
+- One deployment is either staging or production. `SCHOOL_MODE` in `wrangler.jsonc` tells the Worker and `deployment_mode` tells the database. If they differ, nobody can sign in and `/health` fails. The database mode is chosen while it is empty and cannot change later.
+- Production drops the demo wording and stamps, and accepts only real email addresses. Staging still accepts only `.invalid` addresses.
+- A new production database shows a setup page once. It needs `SETUP_CODE` and creates the school with two administrators. Each gets a temporary password.
+- `AUTH_PEPPER` is written once by the first release and never replaced. `secret_check` lets `/health` notice a changed value. Keep the original in a password manager: without it, no stored password or two-step code works.
+
+### First production release
+
+1. Make the repository private, or move the project to one that is. Check that required reviewers still work on that GitHub plan.
+2. Create the D1 database `tks-erp-production` and write its id in `wrangler.jsonc`.
+3. In GitHub, create the environment `production` with a required reviewer and only the `main` branch. Add `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `AUTH_PEPPER` (64 or more random characters) and `SETUP_CODE` (24 or more).
+4. Add the repository variable `PRODUCTION_RELEASE` with the value `on`.
+5. Run the workflow by hand on `main` with "Release to the real school" ticked, and approve it.
+6. Open the new address, enter the setup code, and create the school. Then delete the `SETUP_CODE` secret.
+
+A push never releases production. `npm run backup -- --production` saves a checked backup on your own computer.
