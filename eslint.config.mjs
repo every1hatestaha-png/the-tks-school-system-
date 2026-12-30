@@ -21,7 +21,8 @@ export default [
  {files:['worker/public/sw.js'],languageOptions:{sourceType:'script',globals:globals.serviceworker}},
  // The preview is also joined from shared files, so names from other files look undefined here.
  {files:['preview/worker.mjs'],rules:{'no-undef':'off','no-unused-vars':'off'}},
+ // On GitHub the parser would otherwise keep the first version of the file in memory and miss later changes in the same run.
  {files:['dist/check/worker.mjs'],plugins:{ts:ts.plugin,tks:{rules:{'await-db':awaitDb}}},
-  languageOptions:{parser:ts.parser,parserOptions:{project:'./worker/tsconfig.json',tsconfigRootDir:import.meta.dirname},globals:{...globals.worker,ASSETS:'readonly',process:'off',Buffer:'off'}},
+  languageOptions:{parser:ts.parser,parserOptions:{project:'./worker/tsconfig.json',tsconfigRootDir:import.meta.dirname,disallowAutomaticSingleRunInference:true},globals:{...globals.worker,ASSETS:'readonly',process:'off',Buffer:'off'}},
   rules:{...common,'tks/await-db':'error','ts/no-floating-promises':'error','ts/no-misused-promises':'error','ts/await-thenable':'error'}}
 ];

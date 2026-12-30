@@ -1,6 +1,6 @@
 # TKS ERP Worker (release 0.37.0)
 
-This folder is the source of the staging Worker. Staging runs 0.36.1 until 0.37.0 is deployed. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
+This folder is the source of the staging Worker. Staging runs this release. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
 It was recovered on 29 December 2026 from the deployed Cloudflare Worker because Phases 6 to 30 had never been pushed. The recovered build was byte-for-byte identical to that deployment (hash under `previous` in `release.lock.json`).
 
