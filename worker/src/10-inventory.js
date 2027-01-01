@@ -87,7 +87,7 @@ export async function inventoryApi({db,u,path,method,params,readBody,fail,uuid,n
  if(decisionPath&&method==='POST'){
   const r=await getRequest(decisionPath[1]),b=await readBody(),decision=b.decision,reason=text(b.reason,'Decision reason',3,300);
   if(!['approved','rejected','withdrawn'].includes(decision))fail(400,'Choose a valid decision.');
-  need(decision==='withdrawn'?r.created_by===u.id:admin&&(decision!=='approved'||r.created_by!==u.id),'Approval requires an administrator different from the author; only an author can withdraw.');
+  need(decision==='withdrawn'?r.created_by===u.id:admin&&(decision!=='approved'||r.created_by!==u.id||soleAdmin(u)),'Approval requires an administrator different from the author; only an author can withdraw.');
   const prior=await db.one('SELECT * FROM inv_decisions WHERE school_id=? AND request_id=?',[school,r.id]);
   if(prior){if(prior.decision===decision&&prior.reason===reason&&prior.actor_id===u.id)return ok({id:r.id,replayed:true});fail(409,'This request already has a final decision.')}
   if(r.status!=='pending')fail(409,'Request is no longer pending.');

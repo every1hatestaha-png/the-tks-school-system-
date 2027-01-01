@@ -17,18 +17,18 @@ async function live({mode='production',database=null,env={}}={}){
   let data;try{data=JSON.parse(raw)}catch{data=raw}return {status:r.status,data}};
  return {db,call,mod,env:e};
 }
-const form=(x={})=>({code:CODE,name:'Real School',campus:'Main Campus',session:'2026-27',admins:[{name:'Head One',email:'one@school.pk'},{name:'Head Two',email:'two@school.pk'}],...x});
+const form=(x={})=>({code:CODE,name:'Real School',campus:'Main Campus',session:'2026-27',admins:[{name:'Head One',email:'one@school.pk'}],...x});
 test('a production school is set up once and then works like any other',async t=>{
  const {db,call,mod,env}=await live();let people;
  await t.test('nothing works before setup, and setup is guarded',async()=>{
   assert.deepEqual((await call(null,'GET','/api/setup')).data,{needed:true});assert.deepEqual((await call(null,'GET','/health')).data,{ok:true,environment:'production',release:(await call(null,'GET','/health')).data.release});
   assert.equal((await call(null,'POST','/api/setup',form({code:'wrong'}))).status,403);
-  for(const bad of [{admins:[form().admins[0]]},{admins:[form().admins[0],form().admins[0]]},{session:'2026-28'},{session:'x'},{name:' '},{admins:[form().admins[0],{name:'X',email:'x@demo.invalid'}]}])assert.equal((await call(null,'POST','/api/setup',form(bad))).status,400,JSON.stringify(bad));
+  for(const bad of [{admins:[]},{admins:[form().admins[0],{name:'Head Two',email:'two@school.pk'}]},{session:'2026-28'},{session:'x'},{name:' '},{admins:[{name:'X',email:'x@demo.invalid'}]}])assert.equal((await call(null,'POST','/api/setup',form(bad))).status,400,JSON.stringify(bad));
   assert.equal(db.prepare('SELECT COUNT(*) n FROM schools').get().n,0);
   await mod.default.scheduled({cron:'*/15 * * * *',scheduledTime:Date.now()},env);
  });
- await t.test('it creates the school, two administrators and the approval rules',async()=>{
-  const r=await call(null,'POST','/api/setup',form(),'10.0.0.2');assert.equal(r.status,201,JSON.stringify(r.data));people=r.data.administrators;assert.equal(people.length,2);
+ await t.test('it creates the school, one administrator and the approval rules',async()=>{
+  const r=await call(null,'POST','/api/setup',form(),'10.0.0.2');assert.equal(r.status,201,JSON.stringify(r.data));people=r.data.administrators;assert.equal(people.length,1);assert.deepEqual({...db.prepare('SELECT single_admin,family_login FROM approval_policy').get()},{single_admin:1,family_login:0});
   assert.deepEqual({...db.prepare('SELECT name,session,demo FROM schools').get()},{name:'Real School',session:'2026–27',demo:0});assert.equal(db.prepare('SELECT COUNT(*) n FROM finance_control_policy').get().n+db.prepare('SELECT COUNT(*) n FROM access_control_policy').get().n,2);
   assert.deepEqual((await call(null,'GET','/api/setup')).data,{needed:false});assert.equal((await call(null,'POST','/api/setup',form(),'10.0.0.3')).status,404);
  });
@@ -39,7 +39,7 @@ test('a production school is set up once and then works like any other',async t=
   assert.equal((await call('a','GET','/api/me')).data.school.demo,0);
   const add=email=>call('a','POST','/api/admin/accounts',{name:'New Teacher',email,role:'teacher'});
   for(const bad of ['t@demo.invalid','t@example.com','t@x.test'])assert.equal((await add(bad)).status,400,bad);assert.equal((await add('teacher@school.pk')).status,201);
-  const c=await call('a','POST','/api/admin/accounts',{name:'Cash Office',email:'cash@school.pk',role:'accountant',reason:'Fee counter'});assert.equal(c.data.pending_approval,true,JSON.stringify(c.data));
+  const c=await call('a','POST','/api/admin/accounts',{name:'Cash Office',email:'cash@school.pk',role:'accountant',reason:'Fee counter'});assert.equal(c.status,201,JSON.stringify(c.data));assert.equal(c.data.pending_approval,undefined);
   assert.equal((await call('a','POST','/api/institution/operations-run',{})).status,200);
  });
  await t.test('the page and the health check follow the mode and the secret',async()=>{

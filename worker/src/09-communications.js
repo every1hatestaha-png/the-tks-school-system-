@@ -63,7 +63,7 @@ export async function communicationsApi({db,u,path,method,params,readBody,fail,u
   return ok({kind,class_id:cls.id,total:total.n,offset:o,page_size:page,rows});
  }
  if(path==='/api/comms/messages'&&method==='POST'){
-  const b=await readBody(),kind=b.kind,requestKey=key(b.request_id);need(sourcePerm(kind));
+  const b=await readBody(),kind=b.kind,requestKey=key(b.request_id);if(u.family_login===0&&(kind!=='notice'||b.audience!=='staff'))fail(400,'Notices go to staff only, because student and parent sign-in is turned off.');need(sourcePerm(kind));
   const ack=b.ack_required;if(typeof ack!=='boolean')fail(400,'Choose whether acknowledgement is required.');
   let audience,classId=null,studentId=null,sourceId=null,sourcePeriod=null,sourceState=null,title,body;
   if(kind==='notice'){

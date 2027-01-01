@@ -1,4 +1,4 @@
-# TKS ERP Worker (release 0.41.1)
+# TKS ERP Worker (release 0.42.0)
 
 This folder is the source of the staging and production Workers. Staging runs this release. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
@@ -174,3 +174,14 @@ No database change.
 ## Release 0.41.1: finance approvals open again
 
 The Review and Details buttons in the finance approval register did nothing, because the academic approvals code took every action whose name begins with `review`. No database change, and waiting requests are unaffected. A test now checks that no group of actions hides another action.
+
+## Release 0.42.0: one administrator, no student or parent sign-in
+
+Migration `0010_one_administrator.sql` adds `approval_policy`, one row per school. Every existing school, and every school created by setup, gets one administrator and no family sign-in.
+
+- **The administrator's own work applies at once:** vouchers, salaries, payments, refunds, reversals, month close, bank month, cash count, tuition, concessions, extra fees, results, corrections, old attendance, leave, stock, notices, staff accounts and settings. The request and the decision are both still written with the administrator's name, so the records and the activity log stay complete. If the database refuses an entry, nothing is posted and the request is closed.
+- **Accountants and teachers** still send the same requests as before, and the administrator approves them.
+- **One administrator:** the database refuses a second active administrator and refuses to switch off the last one. An extra administrator that already exists keeps working until it is disabled in User access.
+- **Students and parents** cannot sign in, and no such login can be created. Student, guardian and contact records are untouched. Notices go to staff only.
+- **What this gives up:** nobody checks the administrator's own entries. Review the activity log and the month close regularly. Keep the recovery codes safe, because no other account can reset the administrator.
+- A school without a row in `approval_policy` keeps the two-person rule, and the older tests still cover it.

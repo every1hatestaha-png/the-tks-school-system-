@@ -42,10 +42,10 @@ export async function reviewsApi({db,u,path,method,readBody,fail,uuid,now}){
   const list=(where,limit)=>db.all(`SELECT r.id,r.kind,r.exam_id,r.day,r.old_value,r.new_value,r.reason,r.status,r.created_at,r.decision_reason,r.decided_at,m.name AS maker_name,d.name AS checker_name,
    e.name AS exam_name,c.grade||' '||c.section AS class_name,s.name||' · '||s.admission_no AS student_name,q.name AS subject_name,q.total,
    (SELECT COUNT(*) FROM academic_attendance_items i WHERE i.request_id=r.id) AS items,
-   (r.kind='result' AND EXISTS(SELECT 1 FROM audit a WHERE a.school_id=r.school_id AND a.entity_id=r.exam_id AND a.event='exam.marks_saved' AND a.actor_id=?)) AS entered_marks,
-   (r.status='pending' AND ?='admin' AND r.created_by<>?) AS can_decide,(r.status='pending' AND r.created_by=?) AS can_withdraw
+   (?=0 AND r.kind='result' AND EXISTS(SELECT 1 FROM audit a WHERE a.school_id=r.school_id AND a.entity_id=r.exam_id AND a.event='exam.marks_saved' AND a.actor_id=?)) AS entered_marks,
+   (r.status='pending' AND ?='admin' AND (r.created_by<>? OR ?=1)) AS can_decide,(r.status='pending' AND r.created_by=?) AS can_withdraw
    FROM academic_request_status r JOIN users m ON m.id=r.created_by LEFT JOIN users d ON d.id=r.decided_by LEFT JOIN exams e ON e.school_id=r.school_id AND e.id=r.exam_id LEFT JOIN classes c ON c.school_id=e.school_id AND c.id=e.class_id
-   LEFT JOIN students s ON s.school_id=r.school_id AND s.id=r.student_id LEFT JOIN exam_subjects q ON q.school_id=r.school_id AND q.id=r.subject_id WHERE r.school_id=?${mine} AND ${where} LIMIT ${limit}`,[u.id,u.role,u.id,u.id,school,...scope]);
+   LEFT JOIN students s ON s.school_id=r.school_id AND s.id=r.student_id LEFT JOIN exam_subjects q ON q.school_id=r.school_id AND q.id=r.subject_id WHERE r.school_id=?${mine} AND ${where} LIMIT ${limit}`,[Number(soleAdmin(u)),u.id,u.role,u.id,Number(soleAdmin(u)),u.id,school,...scope]);
   const [pending,recent,policy,total]=await Promise.all([list("r.status='pending' ORDER BY r.created_at,r.id",200),list("r.status<>'pending' ORDER BY r.decided_at DESC,r.id",50),
    db.one("SELECT json_array_length(p.payload,'$.grading_bands') n FROM institution_config_status p JOIN schools x ON x.id=p.school_id AND x.session=p.school_session WHERE p.school_id=? AND p.status='approved' ORDER BY p.revision DESC LIMIT 1",[school]),
    db.one("SELECT COUNT(*) n FROM academic_request_status r WHERE r.school_id=?"+mine+" AND r.status='pending'",[school,...scope])]);
@@ -57,7 +57,7 @@ export async function reviewsApi({db,u,path,method,readBody,fail,uuid,now}){
  if(item[2]&&method==='POST'){
   const b=await readBody(),decision=b.decision,reason=controlReason(b.reason,fail);if(!['approved','rejected','withdrawn'].includes(decision))fail(400,'Approve, reject or withdraw the request.');
   if(r.status!=='pending')fail(409,'This request already has a final decision. Refresh the list.');
-  if(decision==='withdrawn'?r.created_by!==u.id:u.role!=='admin'||r.created_by===u.id)fail(403,'A different administrator must review this.');
+  if(decision==='withdrawn'?r.created_by!==u.id:u.role!=='admin'||r.created_by===u.id&&!soleAdmin(u))fail(403,'A different administrator must review this.');
   const event=r.kind==='result'?'exam.'+{approved:'published',rejected:'returned',withdrawn:'withdrawn'}[decision]:(r.kind==='mark'?'marks':'attendance')+'.correction_'+decision;
   await db.batch([{sql:"INSERT INTO academic_decisions SELECT ?,?,?,?,"+(r.kind==='result'&&decision==='approved'?"(SELECT CASE WHEN json_array_length(p.payload,'$.grading_bands')>0 THEN json_extract(p.payload,'$.grading_bands') END FROM institution_config_status p JOIN schools x ON x.id=p.school_id AND x.session=p.school_session WHERE p.school_id=? AND p.status='approved' ORDER BY p.revision DESC LIMIT 1)":'NULLIF(?,?)')+',?,?',args:[r.id,school,decision,reason,...(r.kind==='result'&&decision==='approved'?[school]:['','']),u.id,now()]},audit(event,r.kind==='attendance'?r.day:r.exam_id)]);
   return ok({status:decision},201);

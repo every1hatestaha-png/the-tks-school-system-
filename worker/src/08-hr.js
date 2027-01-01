@@ -82,7 +82,7 @@ export async function hrApi({db,u,path,method,params,readBody,fail,uuid,now}){
  if(decision&&method==='POST'){
   requireAdmin();const r=await getLeave(decision[1]),b=await readBody(),reason=str(b.reason,'Review reason',3),choice=b.decision;
   if(!['approved','rejected'].includes(choice))fail(400,'Choose approve or reject.');
-  if(r.created_by===u.id)fail(403,'An independent administrator must review this request.');
+  if(r.created_by===u.id&&!soleAdmin(u))fail(403,'An independent administrator must review this request.');
   const old=await db.one('SELECT * FROM hr_leave_decisions WHERE school_id=? AND request_id=?',[school,r.id]);
   if(old){if(old.decision===choice&&old.reason===reason&&old.actor_id===u.id)return ok({id:r.id,replayed:true});fail(409,'This request already has a final review.');}
   if(r.status!=='pending')fail(409,'This leave request is no longer pending.');

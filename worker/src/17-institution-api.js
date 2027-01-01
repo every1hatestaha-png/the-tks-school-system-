@@ -59,7 +59,7 @@ export async function institutionApi({db,u,path,method,params,readBody,fail,uuid
   if(!['approved','rejected','withdrawn'].includes(b.decision)||typeof b.reason!=='string'||b.reason.trim().length<3||b.reason.length>300)fail(400,'Choose a decision and short reason.');
   const reason=b.reason.trim();
   if(r.status!== 'pending'){if(r.status===b.decision&&r.reviewed_by===u.id&&r.decision_reason===reason)return ok({version:readVersion(r),replayed:true});fail(409,'This revision has already been decided or is a draft.');}
-  if((b.decision==='withdrawn')!==(r.created_by===u.id))fail(403,'Only the submitter can withdraw; a different administrator must approve or reject.');
+  if((b.decision==='withdrawn')!==(r.created_by===u.id)&&!(soleAdmin(u)&&b.decision!=='withdrawn'))fail(403,'Only the submitter can withdraw; a different administrator must approve or reject.');
   if(b.decision==='approved'){if(r.school_session!==school.session)fail(409,'Academic session changed; reject this revision and create a new one.');institutionValidate(JSON.parse(r.payload),true,fail)}
   await db.batch([op('INSERT INTO institution_config_decisions VALUES(?,?,?,?,?,?)',s,r.id,b.decision,reason,u.id,now()),audit('institution.configuration_'+b.decision,r.id)]);
   return ok({version:readVersion(await db.one('SELECT * FROM institution_config_status WHERE school_id=? AND id=?',[s,r.id])),replayed:false},201);

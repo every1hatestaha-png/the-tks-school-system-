@@ -67,7 +67,7 @@ export async function feesApi({db,u,path,method,params,readBody,fail,uuid,now,st
    (SELECT COALESCE(SUM(l.amount),0) FROM challan_lines l WHERE l.school_id=p.school_id AND l.plan_id=p.id) AS billed
    FROM fee_plan_status p JOIN users m ON m.id=p.created_by LEFT JOIN users d ON d.id=p.decided_by WHERE p.school_id=? ORDER BY p.status<>'pending',p.created_at DESC,p.id LIMIT 300`,[school]);
   const stops=await db.all(`SELECT e.id,e.plan_id,e.target_id,e.last_month,e.reason,e.status,e.created_by,m.name AS maker_name,COALESCE((SELECT s.name||' · '||s.admission_no FROM students s WHERE s.school_id=e.school_id AND s.id=e.target_id),(SELECT c.grade||' '||c.section FROM classes c WHERE c.school_id=e.school_id AND c.id=e.target_id),'Everyone') AS target_label FROM fee_plan_stop_status e JOIN users m ON m.id=e.created_by WHERE e.school_id=? ORDER BY e.created_at DESC,e.id LIMIT 1000`,[school]);
-  const act=x=>({can_decide:x.status==='pending'&&u.role==='admin'&&x.created_by!==u.id,can_withdraw:x.status==='pending'&&x.created_by===u.id});
+  const act=x=>({can_decide:x.status==='pending'&&u.role==='admin'&&(x.created_by!==u.id||soleAdmin(u)),can_withdraw:x.status==='pending'&&x.created_by===u.id});
   return ok({heads:(await db.all('SELECT name FROM fee_heads WHERE school_id=? ORDER BY name',[school])).map(h=>h.name),current,plans:plans.map(p=>({...p,...act(p),stops:stops.filter(e=>e.plan_id===p.id).map(e=>({...e,...act(e)}))}))});
  }
  if(path==='/api/fees/plans'&&method==='POST'){
@@ -97,7 +97,7 @@ export async function feesApi({db,u,path,method,params,readBody,fail,uuid,now,st
  if(decide&&method==='POST'){
   const b=await readBody(),reason=controlReason(b.reason,fail);if(!['approved','rejected','withdrawn'].includes(b.decision))fail(400,'Approve, reject or withdraw the request.');
   const s=await db.one('SELECT * FROM fee_plan_subjects WHERE school_id=? AND id=?',[school,decide[1]]);if(!s)fail(404,'Approval request not found.');if(s.status!=='pending')fail(409,'This request already has a final decision.');
-  if(b.decision==='withdrawn'?s.created_by!==u.id:u.role!=='admin'||s.created_by===u.id)fail(403,'A different administrator must review this fee change.');
+  if(b.decision==='withdrawn'?s.created_by!==u.id:u.role!=='admin'||s.created_by===u.id&&!soleAdmin(u))fail(403,'A different administrator must review this fee change.');
   await db.batch([op('INSERT INTO fee_plan_decisions VALUES(?,?,?,?,?,?)',s.id,school,b.decision,reason,u.id,now()),audit(s.kind==='plan'?'fee_plan.'+b.decision:'fee_plan.end_'+b.decision,s.plan_id)]);
   return ok({status:b.decision},201);
  }

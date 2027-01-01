@@ -10,7 +10,7 @@ test('baseline controls',async t=>{
   assert.equal((await call('admin1','POST','/api/classes',{}, {from:'https://evil.example'})).status,403);
  });
  await t.test('health check passes and responses carry security headers',async()=>{
-  const r=await call(null,'GET','/health');assert.equal(r.status,200);assert.equal(r.data.release,'0.41.1');
+  const r=await call(null,'GET','/health');assert.equal(r.status,200);assert.equal(r.data.release,'0.42.0');
   for(const h of ['content-security-policy','strict-transport-security','x-frame-options'])assert.ok(r.headers.get(h),h);
  });
  await t.test('challan generation is idempotent',async()=>{
