@@ -49,9 +49,9 @@ export async function feesApi({db,u,path,method,params,readBody,fail,uuid,now,st
  const school=u.school_id,office=['admin','accountant'].includes(u.role),ok=(data,status=200)=>({data,status}),op=(sql,...args)=>({sql,args}),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Karachi'}),current=today.slice(0,7);
  const month=(v,l='Month')=>{if(typeof v!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(v))fail(400,l+' must be YYYY-MM.');return v},audit=(event,id)=>op('INSERT INTO audit VALUES(?,?,?,?,?,?)',uuid(),school,u.id,event,id,now());
  if(path==='/api/challans/lines'&&method==='GET'){
-  if(!office&&!['parent','student'].includes(u.role))fail(403,'Fee records are not available for your role.');
+  if(!office&&!['teacher','parent','student'].includes(u.role))fail(403,'Fee records are not available for your role.');
   const ids=(params.get('ids')||'').split(',').filter(Boolean);if(!ids.length||ids.length>100)fail(400,'Choose 1–100 challans.');
-  return ok(await db.all('SELECT l.challan_id,l.name,l.for_month,l.amount,l.concession FROM challan_lines l WHERE l.school_id=? AND l.challan_id IN(SELECT value FROM json_each(?))'+(office?'':' AND l.student_id=?')+' ORDER BY l.challan_id,l.line_no',[school,JSON.stringify(ids),...(office?[]:[u.student_id])]));
+  return ok(await db.all('SELECT l.challan_id,l.name,l.for_month,l.amount,l.concession FROM challan_lines l WHERE l.school_id=? AND l.challan_id IN(SELECT value FROM json_each(?))'+(office?'':u.role==='teacher'?' AND EXISTS(SELECT 1 FROM students s JOIN teacher_classes tc ON tc.school_id=s.school_id AND tc.class_id=s.class_id WHERE s.school_id=l.school_id AND s.id=l.student_id AND tc.user_id=?)':' AND l.student_id=?')+' ORDER BY l.challan_id,l.line_no',[school,JSON.stringify(ids),...(office?[]:[u.role==='teacher'?u.id:u.student_id])]));
  }
  if(path!=='/api/challans/preview'&&path!=='/api/fees/plans'&&!path.startsWith('/api/fees/plans/'))return null;
  if(!office)fail(403,'Fee plans are restricted to the school office.');

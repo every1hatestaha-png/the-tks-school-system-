@@ -59,7 +59,7 @@ test('several fees on one challan',async t=>{
   const cs=await list(month),ids=cs.map(c=>c.id).join(','),mine=cs.find(c=>c.student_id==='s0').id;
   assert.deepEqual([...new Set((await lines(ids,'parent')).map(l=>l.challan_id))],[mine]);assert.deepEqual(await lines(ids,'foreign'),[]);
   for(const who of ['parent','teacher']){assert.equal((await call(who,'GET','/api/fees/plans')).status,403);assert.equal((await call(who,'GET','/api/challans/preview?month='+month)).status,403)}
-  assert.equal((await call('teacher','GET','/api/challans/lines?ids='+mine)).status,403);assert.deepEqual((await call('foreign','GET','/api/fees/plans')).data.plans,[]);
+  assert.deepEqual((await call('foreign','GET','/api/fees/plans')).data.plans,[]);
  });
  await t.test('the database protects plans, lines and totals by itself',()=>{
   for(const x of ['fee_plans','fee_plan_targets','fee_plan_decisions','fee_plan_stops','challan_lines','billing_runs'])assert.throws(()=>db.exec('DELETE FROM '+x),/immutable/,x);

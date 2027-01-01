@@ -10,7 +10,7 @@ test('baseline controls',async t=>{
   assert.equal((await call('admin1','POST','/api/classes',{}, {from:'https://evil.example'})).status,403);
  });
  await t.test('health check passes and responses carry security headers',async()=>{
-  const r=await call(null,'GET','/health');assert.equal(r.status,200);assert.equal(r.data.release,'0.42.0');
+  const r=await call(null,'GET','/health');assert.equal(r.status,200);assert.equal(r.data.release,'0.43.0');
   for(const h of ['content-security-policy','strict-transport-security','x-frame-options'])assert.ok(r.headers.get(h),h);
  });
  await t.test('challan generation is idempotent',async()=>{
@@ -47,7 +47,7 @@ test('baseline controls',async t=>{
  await t.test('each role sees only its own area',async()=>{
   assert.deepEqual((await call('parent','GET','/api/students')).data.map(x=>x.id),['s0']);
   assert.equal((await call('parent','GET','/api/finance/report?month='+month)).status,403);
-  assert.equal((await call('teacher','GET','/api/challans?month='+month)).status,403);
+  assert.ok((await call('teacher','GET','/api/challans?month='+month)).data.every(x=>x.class_id==='c1'));
   assert.equal((await call('accountant','GET','/api/audit')).status,403);
   const seen=(await call('teacher','GET','/api/students')).data;assert.ok(seen.length&&seen.every(x=>x.class_id==='c1'&&!('guardian' in x)));
  });

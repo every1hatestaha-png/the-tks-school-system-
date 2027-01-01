@@ -1,4 +1,4 @@
-# TKS ERP Worker (release 0.42.0)
+# TKS ERP Worker (release 0.43.0)
 
 This folder is the source of the staging and production Workers. Staging runs this release. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
@@ -185,3 +185,7 @@ Migration `0010_one_administrator.sql` adds `approval_policy`, one row per schoo
 - **Students and parents** cannot sign in, and no such login can be created. Student, guardian and contact records are untouched. Notices go to staff only.
 - **What this gives up:** nobody checks the administrator's own entries. Review the activity log and the month close regularly. Keep the recovery codes safe, because no other account can reset the administrator.
 - A school without a row in `approval_policy` keeps the two-person rule, and the older tests still cover it.
+
+## Release 0.43.0: teachers see their classes' challans
+
+Teachers have Fees & challans in their menu. It lists the challans of students in the classes assigned to them, with paid, balance and status, and prints them. They cannot record payments, generate challans, or open receipts, outstanding dues, the collection register or fee types. The server enforces this by class assignment. No database change.
