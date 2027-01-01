@@ -7,6 +7,9 @@
  "workers_dev": true,
  "preview_urls": false,
  "build": { "command": "node worker/build.mjs" },
+ // The database is in Singapore. Run the code beside it, because one page asks it several questions in a row.
+ // A database created somewhere else needs the region changed here.
+ "placement": { "region": "aws:ap-southeast-1" },
  "triggers": { "crons": ["*/15 * * * *", "30 21 * * *"] },
  "d1_databases": [
   // No migrations_dir on purpose: the baseline is for empty databases, not this one.

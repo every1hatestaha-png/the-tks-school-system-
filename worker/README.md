@@ -1,4 +1,4 @@
-# TKS ERP Worker (release 0.39.0)
+# TKS ERP Worker (release 0.40.0)
 
 This folder is the source of the staging and production Workers. Staging runs this release. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
@@ -154,3 +154,11 @@ A push never releases production. `npm run backup -- --production` saves a check
 - A cash entry that is dated on a counted day but recorded afterwards is not blocked. It is shown as "Changed later" on that count.
 - A confirmed difference does not change the ledger. "Record the difference" opens a prepared voucher that needs approval like any other.
 - The Knowledge School logo (`public/logo.png`, supplied by the client) is on the sign-in pages, the menu, the app icon and every printed document.
+
+## Release 0.40.0: faster page changes
+
+No database change.
+
+- The Worker now runs beside its database in Singapore (`placement` in `wrangler.jsonc`). From Lahore each database question took about 0.36 seconds, and a page asks several in a row. Create the production database with the location hint `apac`, check its region, and change `placement` if it is not Singapore.
+- Changing page keeps the menu and top bar in place. The old page fades, and placeholders appear only after 0.3 seconds.
+- A page opened in the last five minutes shows at once from the tab's memory and is then refreshed. It cannot be clicked until the fresh records arrive. Nothing is written to the device. Any save, sign-out or reload empties the memory. Setup, readiness, security and batch pages never use it.

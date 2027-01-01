@@ -38,7 +38,9 @@ body{font-size:.9375rem;line-height:1.5;color:var(--ink);background:var(--page)}
 .content.is-busy>.view{opacity:.55;pointer-events:none;transition:opacity .2s .12s}
 .content.is-busy::before{content:"";position:fixed;z-index:30;top:0;left:0;height:3px;width:40%;border-radius:3px;background:var(--focus);animation:run 1s var(--ease) infinite}
 @keyframes run{from{transform:translateX(-100%)}to{transform:translateX(320%)}}
-.view.arrived{animation:arrive .3s var(--ease)}@keyframes arrive{from{opacity:0;transform:translateY(8px)}}
+.content.is-leaving>*{opacity:.35;transition:opacity .14s}
+.content.is-leaving::before,.content.is-refreshing::before{content:"";position:fixed;z-index:30;top:0;left:0;height:3px;width:40%;border-radius:3px;background:var(--focus);opacity:0;animation:run 1s var(--ease) infinite,appear .1s .25s forwards}@keyframes appear{to{opacity:1}}
+.view.arrived{animation:arrive .24s var(--ease)}@keyframes arrive{from{opacity:0;transform:translateY(6px)}}.skeleton{animation:fade .18s}
 .demo-note{border:0;padding:0;background:none;margin-bottom:14px;color:var(--muted)}
 
 /* Type */
@@ -164,7 +166,7 @@ body:has(.savebar:not([hidden])) #toast{bottom:100px}#toast.show{opacity:1;visib
 }
 
 /* System settings win */
-@media(prefers-reduced-motion:reduce){.view.arrived,.savebar,#modal[open],#workspace-search[open],.skeleton i,.content.is-busy::before{animation:none!important}#toast{transition:none}}
+@media(prefers-reduced-motion:reduce){.view.arrived,.savebar,#modal[open],#workspace-search[open],.skeleton,.skeleton i,.content.is-busy::before{animation:none!important}.content.is-leaving::before,.content.is-refreshing::before{animation:none!important;opacity:1}.content.is-leaving>*{transition:none}#toast{transition:none}}
 @media(prefers-reduced-transparency:reduce){.sidebar,.topbar,.tabbar,.savebar{background:var(--cell);-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media(prefers-contrast:more){:root{--muted:var(--ink);--line:var(--edge);--glass:var(--cell)}.fee-tab.selected,.mark-btn[aria-checked=true]{outline:2px solid currentColor;outline-offset:-2px}}
 @media print{.tabbar,.savebar{display:none!important}}
