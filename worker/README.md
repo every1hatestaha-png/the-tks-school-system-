@@ -1,4 +1,4 @@
-# TKS ERP Worker (release 0.40.0)
+# TKS ERP Worker (release 0.41.0)
 
 This folder is the source of the staging and production Workers. Staging runs this release. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
@@ -153,7 +153,7 @@ A push never releases production. `npm run backup -- --production` saves a check
 - Days are counted in order, one accepted count per day. Days with cash movement and no count are listed, starting from the first count.
 - A cash entry that is dated on a counted day but recorded afterwards is not blocked. It is shown as "Changed later" on that count.
 - A confirmed difference does not change the ledger. "Record the difference" opens a prepared voucher that needs approval like any other.
-- The Knowledge School logo (`public/logo.png`, supplied by the client) is on the sign-in pages, the menu, the app icon and every printed document.
+- The Knowledge School logo (`public/logo.svg`, supplied by the client) is on the sign-in pages, the menu, the app icon and every printed document.
 
 ## Release 0.40.0: faster page changes
 
@@ -162,3 +162,11 @@ No database change.
 - The Worker now runs beside its database in Singapore (`placement` in `wrangler.jsonc`). From Lahore each database question took about 0.36 seconds, and a page asks several in a row. Create the production database with the location hint `apac`, check its region, and change `placement` if it is not Singapore.
 - Changing page keeps the menu and top bar in place. The old page fades, and placeholders appear only after 0.3 seconds.
 - A page opened in the last five minutes shows at once from the tab's memory and is then refreshed. It cannot be clicked until the fresh records arrive. Nothing is written to the device. Any save, sign-out or reload empties the memory. Setup, readiness, security and batch pages never use it.
+
+## Release 0.41.0: school colours and a vector logo
+
+No database change.
+
+- `public/logo.svg` is traced from the artwork the client supplied, so it stays sharp on screens, phones and paper. `public/feather.svg` is the feather from it. Do not recolour or crop the logo. The app icon shows the letters and feather only, because the small text cannot be read at that size.
+- Red marks the main action and the current menu item. Gold is for the feather, charts and icons. Problems, absences and overdue fees are plum, so red never means both "press here" and "something is wrong". Every status also has its word.
+- All colours are at the top of `public/design.css`, for light and dark. Text has a contrast of at least 4.5 to 1 on both.

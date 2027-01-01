@@ -9,8 +9,8 @@ const root=dirname(fileURLToPath(import.meta.url));
 const text=f=>readFile(resolve(root,'public',f),'utf8');
 const version=s=>createHash('sha256').update(s).digest('hex').slice(0,24);
 export async function build(out=resolve(root,'../dist/worker.mjs')){
- const picture=async f=>({type:'image/png',base64:(await readFile(resolve(root,'public',f))).toString('base64')}),logo=await picture('logo.png');
- const app=(await text('app.js')).replaceAll('/logo.png','/logo.png?v='+version(logo.base64)),base=await text('style.css'),css=base+'\n'+darkFrom(base)+'\n'+await text('design.css');
+ const picture=async f=>({type:'image/png',base64:(await readFile(resolve(root,'public',f))).toString('base64')}),drawing=async f=>({type:'image/svg+xml; charset=utf-8',text:await text(f)}),logo=await drawing('logo.svg'),feather=await drawing('feather.svg');
+ const app=(await text('app.js')).replaceAll('/logo.svg','/logo.svg?v='+version(logo.text)),base=await text('style.css'),css=base+'\n'+darkFrom(base)+'\n'+(await text('design.css')).replaceAll('/feather.svg','/feather.svg?v='+version(feather.text));
  const html=(await text('index.html')).replace('style.css?v=__VERSION__','style.css?v='+version(css)).replace('app.js?v=__VERSION__','app.js?v='+version(app));
  if(html.includes('__VERSION__'))throw Error('Unresolved asset version in index.html');
  const assets={
@@ -21,7 +21,8 @@ export async function build(out=resolve(root,'../dist/worker.mjs')){
   '/sw.js':{type:'text/javascript; charset=utf-8',text:await text('sw.js')},
   '/bank.js':{type:'text/javascript; charset=utf-8',text:await text('bank.js')},
   '/qr.js':{type:'text/javascript; charset=utf-8',text:await text('qr.js')},
-  '/logo.png':{...logo,version:version(logo.base64)},
+  '/logo.svg':{...logo,version:version(logo.text)},
+  '/feather.svg':{...feather,version:version(feather.text)},
   '/icon-192.png':await picture('icon-192.png'),
   '/icon-512.png':await picture('icon-512.png')
  };

@@ -62,6 +62,6 @@ test('an existing database gains daily cash without changing its ledger',()=>{
  const db=emptyDatabase(8);db.exec("INSERT INTO schools VALUES('S1','Synthetic','Main','2026–27',1)");migrate(db,9,9);assert.equal(db.prepare('SELECT COUNT(*) n FROM finance_cash_book').get().n,0);assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
 test('the logo is served and used on every page and paper',async()=>{
- const {call}=await start({only:['admin1']}),app=(await call(null,'GET','/app.js')).data,url=app.match(/\/logo\.png\?v=[a-f0-9]{24}/)?.[0];assert.ok(url);assert.equal(app.includes('"/logo.png"'),false);
- const r=await call(null,'GET',url);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/png');assert.match(r.headers.get('cache-control'),/immutable/);
+ const {call}=await start({only:['admin1']}),app=(await call(null,'GET','/app.js')).data,url=app.match(/\/logo\.svg\?v=[a-f0-9]{24}/)?.[0];assert.ok(url);assert.equal(app.includes('"/logo.svg"'),false);
+ const r=await call(null,'GET',url);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/svg+xml; charset=utf-8');assert.match(r.headers.get('cache-control'),/immutable/);
 });
