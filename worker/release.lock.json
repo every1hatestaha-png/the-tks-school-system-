@@ -1,10 +1,10 @@
 {
- "release": "0.41.0",
+ "release": "0.41.1",
  "deployed_at": null,
- "bundle_sha256": "7f7e0969593328b8ca8c94aca4d4cea4bdf404563af1ae7d9a25ef036131586c",
+ "bundle_sha256": "a7b6ae287542aaaefe35aabdaa35a7042ad164943873f2e7182ea1dff99508fe",
  "previous": {
-  "release": "0.40.0",
+  "release": "0.41.0",
   "deployed_at": null,
-  "bundle_sha256": "8245a41f6f378192d21cc8067112828b6ad07877575a77ef2f76115534eec643"
+  "bundle_sha256": "7f7e0969593328b8ca8c94aca4d4cea4bdf404563af1ae7d9a25ef036131586c"
  }
 }

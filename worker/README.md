@@ -1,4 +1,4 @@
-# TKS ERP Worker (release 0.41.0)
+# TKS ERP Worker (release 0.41.1)
 
 This folder is the source of the staging and production Workers. Staging runs this release. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
@@ -170,3 +170,7 @@ No database change.
 - `public/logo.svg` is traced from the artwork the client supplied, so it stays sharp on screens, phones and paper. `public/feather.svg` is the feather from it. Do not recolour or crop the logo. The app icon shows the letters and feather only, because the small text cannot be read at that size.
 - Red marks the main action and the current menu item. Gold is for the feather, charts and icons. Problems, absences and overdue fees are plum, so red never means both "press here" and "something is wrong". Every status also has its word.
 - All colours are at the top of `public/design.css`, for light and dark. Text has a contrast of at least 4.5 to 1 on both.
+
+## Release 0.41.1: finance approvals open again
+
+The Review and Details buttons in the finance approval register did nothing, because the academic approvals code took every action whose name begins with `review`. No database change, and waiting requests are unaffected. A test now checks that no group of actions hides another action.

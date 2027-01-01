@@ -21,3 +21,9 @@ test('saving and signing out empty the memory, and the Worker runs beside its da
  assert.equal(app.match(/if\(mutation\)forgetPages\(\)/g)?.length,2);assert.match(app,/function clearWorkspace\(\)\{forgetPages\(\)/);assert.doesNotMatch(code,/localStorage|sessionStorage|indexedDB|caches/);
  assert.match(config,/"placement": \{ "region": "aws:ap-southeast-1" \}/);
 });
+test('a group of actions never swallows an action that is handled further down',()=>{
+ const start=app.search(/(async )?function act\(/),body=app.slice(start,app.indexOf('\nfunction ',start+20)>0?app.indexOf('\nfunction ',start+20):undefined),groups=[...body.matchAll(/cmd\.startsWith\('(\w+)'\)((?:&&cmd!=='\w+')*)\)return/g)];
+ assert.ok(groups.length>=8,'action groups found');const hidden=[];
+ for(const g of groups)for(const m of body.slice(g.index).matchAll(/cmd==='(\w+)'/g))if(m[1].startsWith(g[1])&&!g[2].includes("'"+m[1]+"'"))hidden.push(g[1]+' hides '+m[1]);
+ assert.deepEqual(hidden,[]);
+});
