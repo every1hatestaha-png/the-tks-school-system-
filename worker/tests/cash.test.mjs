@@ -37,7 +37,7 @@ test('cash is counted, compared with the ledger and confirmed by a second person
   assert.equal((await decide(r.data.id,'confirmed','Looks fine','admin1')).status,403);assert.match((await decide(r.data.id,'confirmed','','admin2')).data.error,/what was decided/);
   assert.equal((await decide(r.data.id,'rejected','','admin2')).status,400);assert.equal((await decide(r.data.id,'rejected','Count again','admin2')).status,201);
   const again=await count(today,4500,{1000:4,500:1});assert.equal(again.status,201,JSON.stringify(again.data));assert.equal((await count(back(1),3000,{1000:3})).status,409,'an earlier day cannot be counted afterwards');
-  const v=await view();assert.equal(v.counts.length,3);assert.equal(v.counts.find(c=>c.id===again.data.id).status,'submitted');assert.equal((await view(back(1))).later,true);
+  const v=await view(),all=new Set([...v.counts,...(await view(back(2))).counts].map(c=>c.id));assert.equal(all.size,3,'the register shows one month, and two days ago can be last month');assert.equal(v.counts.find(c=>c.id===again.data.id).status,'submitted');assert.equal((await view(back(1))).later,true);
  });
  await t.test('a cash entry added later for a counted day is shown',async()=>{
   pay(700,back(2));const v=await view(back(2)),c=v.counts.find(x=>x.id===first);assert.equal(c.expected,3000);assert.equal(c.changed_later,700);assert.equal((await view()).expected,5200);
