@@ -1,4 +1,4 @@
-# TKS ERP Worker (release 0.45.0)
+# TKS ERP Worker (release 0.46.0)
 
 This folder is the source of the staging and production Workers. Staging runs this release. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
@@ -214,3 +214,13 @@ Migration `0012_connected_records.sql` adds salary advances.
 - **Advances** are asked for from the sheet, approved by the director, leave the cash at once, and come back out of later salaries: at most half a salary a month unless the office changes it. In the books an advance is a salary expense on the day it is given, so the later salary is posted without it and nothing is counted twice.
 - **Cash book:** opening, in, out and closing for any day, each entry with the person who entered it.
 - **Staff attendance** is one tap for each person, or everyone at once. Earlier marks stay in the history.
+
+## Release 0.46.0: ID cards and certificates
+
+Migration `0013_cards_certificates.sql` adds student photos and certificates.
+
+- **Photos:** the administrator takes or chooses a photo on the student's page or on the ID cards page. The browser crops it to 320 by 400 and sends a JPEG of at most about 60 KB, kept in `student_photos`. Real photos of children belong only on the production system.
+- **ID cards** (Students, ID cards): a whole class or one student. Front and back print side by side at bank-card size (85.6 by 54 mm), five students on an A4 page. Missing details print as an empty box or line to fill in by hand.
+- **Certificates** (Students, Certificates, or the student's page): leaving (`LC-2027-0001`) and character (`CC-2027-0001`). The details are saved as they were on the day, so a later copy is the same. A certificate can be cancelled with a reason, never edited or deleted, and its number is not used again.
+- A leaving certificate also marks an active student as left, and states fees that are not paid. A missing birthday is asked for once and kept in the student's record.
+- The administrator and the director make certificates. The accountant can print them. Teachers see neither page. Everything is in Activity.

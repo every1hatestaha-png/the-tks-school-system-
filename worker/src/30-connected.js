@@ -14,13 +14,14 @@ async function connectedApi({db,u,path,method,params,readBody,fail,uuid,now,chal
  }
  const one=path.match(/^\/api\/students\/([^/]+)\/(overview|challan)$/);
  if(one&&one[2]==='overview'&&method==='GET'){
-  staffOnly();const s=await pupil(one[1]),[bills,attendance,absent,results,waiting]=await Promise.all([challansOf(s.id),
+  staffOnly();const s=await pupil(one[1]),[bills,attendance,absent,results,waiting,photo,papers]=await Promise.all([challansOf(s.id),
    db.all("SELECT status,COUNT(*) AS n FROM attendance WHERE school_id=? AND student_id=? AND day LIKE ?||'-%' GROUP BY status",[school,s.id,current]),
    db.all("SELECT day,status FROM attendance WHERE school_id=? AND student_id=? AND status IN('Absent','Late','Leave') ORDER BY day DESC LIMIT 8",[school,s.id]),
    db.all('SELECT e.id,e.name,e.term,e.date,SUM(m.obtained) AS obtained,SUM(q.total) AS total FROM exams e JOIN exam_subjects q ON q.school_id=e.school_id AND q.exam_id=e.id JOIN marks_current m ON m.school_id=q.school_id AND m.subject_id=q.id AND m.student_id=? WHERE e.school_id=? AND e.published=1 GROUP BY e.id,e.name,e.term,e.date ORDER BY e.date DESC,e.id LIMIT 8',[s.id,school]),
-   office?db.one("SELECT new_value FROM control_status WHERE school_id=? AND kind='student_concession' AND target_id=? AND status='pending'",[school,s.id]):null]);
+   office?db.one("SELECT new_value FROM control_status WHERE school_id=? AND kind='student_concession' AND target_id=? AND status='pending'",[school,s.id]):null,
+   db.one('SELECT image FROM student_photos WHERE school_id=? AND student_id=?',[school,s.id]),office?db.all(certificateSelect+' AND x.student_id=? ORDER BY x.created_at DESC',[school,s.id]):[]]);
   const {guardian,concession,monthly_fee,...safe}=s;
-  return ok({student:office?s:safe,month:current,bills:bills.slice(0,24),owed:bills.reduce((n,b)=>n+b.balance,0),billed_now:bills.some(b=>b.month===current),attendance:Object.fromEntries(attendance.map(r=>[r.status,r.n])),absent,results,discount_waiting:waiting?waiting.new_value:null});
+  return ok({student:office?s:safe,month:current,bills:bills.slice(0,24),owed:bills.reduce((n,b)=>n+b.balance,0),billed_now:bills.some(b=>b.month===current),attendance:Object.fromEntries(attendance.map(r=>[r.status,r.n])),absent,results,photo:photo?.image||null,certificates:papers.map(certificateRow),discount_waiting:waiting?waiting.new_value:null});
  }
  if(one&&one[2]==='challan'&&method==='POST'){
   officeOnly();const s=await pupil(one[1]);if(s.status!=='active')fail(409,'This student has left the school.');
