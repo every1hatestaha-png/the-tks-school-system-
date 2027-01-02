@@ -3,9 +3,9 @@ const feeMonthAdd=(m,n)=>{const d=new Date(Date.UTC(Number(m.slice(0,4)),Number(
 const FEE_MONTHS_AHEAD=3;
 // Everything a student owes for one month, plus approved charges that missed an already issued challan.
 // Parameters: month, admission cutoff, school, optional class.
-const billingItems=byClass=>`WITH x AS (SELECT ? AS month,? AS cutoff),pupils AS MATERIALIZED (
+const billingItems=(byClass,byStudent=false)=>`WITH x AS (SELECT ? AS month,? AS cutoff),pupils AS MATERIALIZED (
   SELECT s.id,s.school_id,s.class_id,s.admission_no,s.name,c.monthly_fee,MIN(s.concession,c.monthly_fee) AS concession,x.month FROM x JOIN students s ON s.school_id=? AND s.status='active' AND s.admitted<=x.cutoff
-  JOIN classes c ON c.school_id=s.school_id AND c.id=s.class_id${byClass?' AND c.id=?':''}
+  JOIN classes c ON c.school_id=s.school_id AND c.id=s.class_id${byClass?' AND c.id=?':''}${byStudent?' AND s.id=?':''}
   WHERE NOT EXISTS(SELECT 1 FROM challans z WHERE z.school_id=s.school_id AND z.student_id=s.id AND z.month=x.month)
  ),plans AS MATERIALIZED (SELECT p.* FROM fee_plan_status p WHERE p.status='approved' AND p.school_id=(SELECT school_id FROM pupils LIMIT 1) AND p.from_month<=(SELECT month FROM x)
  ),slots AS (
@@ -35,10 +35,10 @@ async function billingPreview({db,school,month,cls,today}){
  return {month,students:sum.students,already_issued:issued.n,pending_plans:late.n,lines:[{name:'Monthly tuition',for_month:month,students:sum.students,amount:sum.tuition},...heads],concession:sum.concession,total:sum.tuition+extra-sum.concession};
 }
 // Challans, their lines and the closing check are one atomic batch.
-function billingBatch({school,month,due,cls,today,at,run,actor}){
- const args=[month,today,school,...(cls?[cls]:[])],mine='school_id=? AND id>=? AND id<?',range=[school,run+'-',run+'.'];
+function billingBatch({school,month,due,cls,student=null,today,at,run,actor}){
+ const args=[month,today,school,...(cls?[cls]:[]),...(student?[student]:[])],mine='school_id=? AND id>=? AND id<?',range=[school,run+'-',run+'.'];
  return [
-  {sql:billingItems(!!cls)+"INSERT INTO challans SELECT ?||'-'||k.id,k.school_id,k.id,k.class_id,'CH-'||?||'-'||k.admission_no,k.month,?,k.monthly_fee+COALESCE((SELECT SUM(i.amount) FROM items i WHERE i.student_id=k.id),0),k.concession,? FROM pupils k WHERE true ON CONFLICT(school_id,student_id,month) DO NOTHING",args:[...args,run,month.replace('-',''),due,at]},
+  {sql:billingItems(!!cls,!!student)+"INSERT INTO challans SELECT ?||'-'||k.id,k.school_id,k.id,k.class_id,'CH-'||?||'-'||k.admission_no,k.month,?,k.monthly_fee+COALESCE((SELECT SUM(i.amount) FROM items i WHERE i.student_id=k.id),0),k.concession,? FROM pupils k WHERE true ON CONFLICT(school_id,student_id,month) DO NOTHING",args:[...args,run,month.replace('-',''),due,at]},
   {sql:`INSERT INTO challan_lines SELECT z.school_id,z.id,1,z.student_id,'Monthly tuition',NULL,z.month,c.monthly_fee,z.concession FROM challans z JOIN classes c ON c.school_id=z.school_id AND c.id=z.class_id WHERE z.${mine.replaceAll(' id',' z.id')}`,args:range},
   // The new challans now exist, so list the same students again through them instead of "not yet billed".
   {sql:billingItems(false).replace("s.status='active' AND s.admitted<=x.cutoff","s.status='active' AND s.admitted<=x.cutoff AND EXISTS(SELECT 1 FROM challans n WHERE n.school_id=s.school_id AND n.student_id=s.id AND n.month=x.month AND n.id>=? AND n.id<?)").replace('WHERE NOT EXISTS(SELECT 1 FROM challans z WHERE z.school_id=s.school_id AND z.student_id=s.id AND z.month=x.month)','')+"INSERT INTO challan_lines SELECT ?,?||'-'||i.student_id,1+ROW_NUMBER() OVER(PARTITION BY i.student_id ORDER BY i.for_month DESC,i.head_name,i.plan_id),i.student_id,i.head_name,i.plan_id,i.for_month,i.amount,0 FROM items i",args:[month,today,school,run+'-',run+'.',school,run]},

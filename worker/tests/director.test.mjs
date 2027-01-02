@@ -101,7 +101,7 @@ test('salaries: one list, one approval, then pay each person',async t=>{
  });
  await t.test('somebody added later goes on a second list, and nobody twice',async()=>{
   ok(await set(hira,{salary:20000}),200);const r=ok(await send('/api/salaries/send',{month,request_id:id(),total:20000}));assert.equal(r.people,1);assert.match((await requests('admin2')).waiting[0].detail,/1 person/);
-  assert.throws(()=>db.prepare('INSERT INTO salary_lines VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(id(),S,r.id,ayesha,'A','T',1,0,0,0,1,''),/already on a list/);
+  assert.throws(()=>db.prepare('INSERT INTO salary_lines VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id(),S,r.id,ayesha,'A','T',1,0,0,0,1,'',0),/already on a list/);
   ok(await send('/api/salaries/'+r.id+'/decision',{decision:'withdrawn',reason:'Wait a bit'}));assert.equal((await of(hira)).status,'ready');
  });
  await t.test('the home page and the activity list show it in plain words',async()=>{

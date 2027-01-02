@@ -1,4 +1,4 @@
-# TKS ERP Worker (release 0.44.0)
+# TKS ERP Worker (release 0.45.0)
 
 This folder is the source of the staging and production Workers. Staging runs this release. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
@@ -201,3 +201,16 @@ Migration `0011_director_and_salaries.sql` adds `school_director` and the salary
 - **Screens:** five menu items for each role (Home, and the four used most). Everything else is under More, and rarely used tools are under "Tools for special work". Nothing was removed except the attendance chart and the class fee chart on the old overview; both figures are in Reports.
 - **What software cannot see:** cash that is taken and never entered. The student still shows as owing, so the director should compare that list with a few parents every month.
 - A school without a row in `school_director` keeps its earlier rules.
+
+## Release 0.45.0: everything visible, everything connected
+
+Migration `0012_connected_records.sql` adds salary advances.
+
+- **Menu:** the "More" page is gone. Each area is in the menu on a computer and a tile on Home on a phone, and the pages inside an area are tabs at its top. Areas are listed once, in `areas()` in `app.js`.
+- **Home** lists the jobs still to do (challans, attendance, salaries, cash count), each with its button, and the current figure of every area.
+- **One page for a student** (fees, family, attendance, results, changes) and **one for a staff member** (salary, absence, advances, leave, classes, login). Lists, fees, the salary sheet and search all open them.
+- **Connected records:** adding a student makes this month's challan, unless a discount is still waiting for the director. Marking a staff member absent fills the cut on the salary sheet.
+- **Salary sheet:** one line for each person with salary, absent days, cut, advance, extra and the amount they get, a total, three steps (check, approve, pay), and a print with a signature column.
+- **Advances** are asked for from the sheet, approved by the director, leave the cash at once, and come back out of later salaries: at most half a salary a month unless the office changes it. In the books an advance is a salary expense on the day it is given, so the later salary is posted without it and nothing is counted twice.
+- **Cash book:** opening, in, out and closing for any day, each entry with the person who entered it.
+- **Staff attendance** is one tap for each person, or everyone at once. Earlier marks stay in the history.
