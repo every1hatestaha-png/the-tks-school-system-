@@ -1,4 +1,4 @@
-# TKS ERP Worker (release 0.43.0)
+# TKS ERP Worker (release 0.44.0)
 
 This folder is the source of the staging and production Workers. Staging runs this release. `src/`, `public/` and `preview/` at the repository root are the older Phase 5 version and are not deployed.
 
@@ -189,3 +189,15 @@ Migration `0010_one_administrator.sql` adds `approval_policy`, one row per schoo
 ## Release 0.43.0: teachers see their classes' challans
 
 Teachers have Fees & challans in their menu. It lists the challans of students in the classes assigned to them, with paid, balance and status, and prints them. They cannot record payments, generate challans, or open receipts, outstanding dues, the collection register or fee types. The server enforces this by class assignment. No database change.
+
+## Release 0.44.0: a director, simple screens and monthly salaries
+
+Migration `0011_director_and_salaries.sql` adds `school_director` and the salary tables. On staging the second administrator account becomes the director. Setup of a new school asks for both people.
+
+- **The director** sees everything and decides everything that changes money: salaries, expenses, discounts, monthly and extra fees, cancelled receipts, refunds, ledger entries, month close, accountant and administrator logins, and cash counts that do not match. What the director enters applies at once.
+- **The administrator** does the daily work, which applies at once: taking fees, admissions, attendance, results, homework, notices, leave and stock. Money changes wait in Requests. The administrator cannot approve them, cannot approve the accountant's, and cannot disable, reset or sign out the director. Database triggers enforce this as well as the API.
+- **Lost passwords:** the director can give the administrator a new one, and can replace the administrator. Nobody inside the portal can reset the director.
+- **Salaries:** enter each person's salary once. Absences come from the staff register and cut one thirtieth of the salary a day, which the office can change. One list goes to the director each month. After approval the office pays each person with one button and prints a slip. Each person can be on one list a month. Posting still goes through the approval tables, so the ledger and the month close are unchanged.
+- **Screens:** five menu items for each role (Home, and the four used most). Everything else is under More, and rarely used tools are under "Tools for special work". Nothing was removed except the attendance chart and the class fee chart on the old overview; both figures are in Reports.
+- **What software cannot see:** cash that is taken and never entered. The student still shows as owing, so the director should compare that list with a few parents every month.
+- A school without a row in `school_director` keeps its earlier rules.

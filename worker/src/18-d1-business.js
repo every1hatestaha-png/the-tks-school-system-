@@ -66,6 +66,8 @@ async function body(req){
 
 export async function d1BusinessApi({req,db,u,preview=false,credentials=null,synthetic=false,strictFinance=false,idleMs=0}){
  const uurl=new URL(req.url),p=uurl.pathname,m=req.method,SCHOOL=u.school_id;
+  const simple=await simpleApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now});
+  if(simple)return json(simple.status,simple.data);
   const enterprise=await enterpriseFinanceApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now,strictFinance});
   if(enterprise)return json(enterprise.status,enterprise.data);
   const finance=await financeApi({db:{all:(sql,args)=>all(db,sql,args),one:(sql,args)=>one(db,sql,args),batch:async ops=>(await db.batch(ops.map(x=>stmt(db,x.sql,x.args)))).map(x=>({changes:x.meta?.changes||0}))},u,path:p,method:m,params:uurl.searchParams,readBody:()=>body(req),fail,uuid,now});

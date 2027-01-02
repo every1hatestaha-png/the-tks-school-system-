@@ -25,7 +25,7 @@ async function cashApi({db,u,path,method,params,readBody,fail,uuid,now}){
   const money_in=lines.reduce((n,r)=>n+r.money_in,0),money_out=lines.reduce((n,r)=>n+r.money_out,0),expected=through(on);
   return ok({day:on,today,opening:expected-money_in+money_out,money_in,money_out,expected,lines:lines.map(({on_day,...r})=>r),last:last||null,pending:pending.n,
    // Cash entries dated on a counted day but recorded afterwards show up here instead of passing unseen.
-   counts:counts.map(({notes,...c})=>({...c,notes:JSON.parse(notes),changed_later:through(c.counted_on)-c.expected,can_decide:admin&&c.status==='submitted'&&(c.counted_by!==u.id||soleAdmin(u))})),
+   counts:counts.map(({notes,...c})=>({...c,notes:JSON.parse(notes),changed_later:through(c.counted_on)-c.expected,can_decide:admin&&c.status==='submitted'&&(moneyAdmin(u)||c.counted===c.expected)&&(c.counted_by!==u.id||soleAdmin(u))})),
    missed:first.d?[...new Set(book.map(r=>r.on_day))].filter(d=>d&&d>=first.d&&d<today&&!active.has(d)):[],
    later:!!await db.one("SELECT 1 FROM finance_cash_status WHERE school_id=? AND status<>'rejected' AND counted_on>?",[school,on])});
  }
@@ -53,6 +53,7 @@ async function cashApi({db,u,path,method,params,readBody,fail,uuid,now}){
   if(!['confirmed','rejected'].includes(b.decision))fail(400,'Choose confirm or reject.');if(reason.length>300)fail(400,'The note can hold up to 300 characters.');
   if(c.counted_by===u.id&&!soleAdmin(u))fail(403,'You counted this cash, so another administrator must check it.');
   if(c.status!=='submitted'){if(c.status===b.decision&&c.decided_by===u.id&&c.decision_reason===reason)return ok({id:c.id,status:c.status,replayed:true});fail(409,'This count was already checked.')}
+  if(b.decision==='confirmed'&&c.difference!==0&&!moneyAdmin(u))fail(403,'The cash does not match, so the director must check it.');
   if((b.decision==='rejected'||c.difference!==0)&&reason.length<3)fail(400,b.decision==='rejected'?'Write why the count is rejected.':'The cash does not match. Write what was decided about the difference.');
   await db.batch([{sql:'INSERT INTO finance_cash_decisions VALUES(?,?,?,?,?,?)',args:[school,c.id,b.decision,reason,u.id,now()]},audit('finance.cash_'+b.decision,c.id)]);
   return ok({id:c.id,status:b.decision},201);

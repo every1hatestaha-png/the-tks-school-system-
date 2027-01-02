@@ -163,6 +163,7 @@ export async function enterpriseFinanceApi({db,u,path,method,params,readBody,fai
   if(!admin)fail(403,'Only an administrator may review requests.');
   const request=await source('finance_approval_requests',decision[1]),b=await readBody(),reason=text(b.reason,'Decision reason',3);
   if(!['approved','rejected'].includes(b.decision))fail(400,'Select approve or reject.');
+  if(!moneyAdmin(u)&&!(b.decision==='rejected'&&request.created_by===u.id))fail(403,'Only the director can approve this.');
   if(request.created_by===u.id&&!soleAdmin(u))fail(403,'You cannot approve or reject your own request.');
   const old=await db.one('SELECT * FROM finance_approval_decisions WHERE school_id=? AND request_id=?',[school,request.id]);
   if(old){if(old.decision===b.decision&&old.reason===reason&&old.decided_by===u.id)return ok({id:request.id,status:old.decision,replayed:true});fail(409,'This request already has a final decision.');}
